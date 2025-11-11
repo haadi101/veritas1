@@ -17,12 +17,12 @@
     "@langchain/textsplitters": "^1.0.0",
     "cosine-similarity": "^1.0.1",
     "discord.js": "^14.22.1",
-    "dotenv": "^17.2.2",
+    "dotenv": "^16.4.5",
     "faiss-node": "^0.5.1",
     "googleapis": "^164.1.0",
     "js-tiktoken": "^1.0.21",
     "langchain": "^1.0.2",
     "node-fetch": "^3.3.2",
-    "openai": "^5.23.2"
+    "openai": "^4.104.0"
   }
 }
