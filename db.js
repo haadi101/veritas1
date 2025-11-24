@@ -1,0 +1,263 @@
+import Database from 'better-sqlite3';
+import fs from 'fs';
+import path from 'path';
+
+const DB_DIR = './data';
+const DB_FILE = path.join(DB_DIR, 'bot_db.sqlite');
+
+// Ensure data directory exists
+if (!fs.existsSync(DB_DIR)) {
+    fs.mkdirSync(DB_DIR, { recursive: true });
+}
+
+// Initialize Database
+const db = new Database(DB_FILE);
+db.pragma('journal_mode = WAL'); // Better performance
+
+// Initialize Tables
+db.exec(`
+    CREATE TABLE IF NOT EXISTS tickets (
+        channel_id TEXT PRIMARY KEY,
+        guild_id TEXT,
+        user_id TEXT,
+        locked INTEGER DEFAULT 0,
+        created_at TEXT,
+        closed_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        channel_id TEXT,
+        role TEXT,
+        content TEXT,
+        user_id TEXT,
+        username TEXT,
+        timestamp TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS analytics (
+        guild_id TEXT,
+        metric TEXT,
+        period TEXT,
+        count INTEGER DEFAULT 0,
+        users TEXT, -- JSON array of user IDs
+        PRIMARY KEY (guild_id, metric, period)
+    );
+
+    CREATE TABLE IF NOT EXISTS queries (
+        guild_id TEXT,
+        query TEXT,
+        period TEXT,
+        count INTEGER DEFAULT 0,
+        PRIMARY KEY (guild_id, query, period)
+    );
+
+    CREATE TABLE IF NOT EXISTS meta (
+        key TEXT PRIMARY KEY,
+        value TEXT
+    );
+`);
+
+// Migration: Add user_id and username columns if they don't exist
+try {
+    db.exec(`ALTER TABLE messages ADD COLUMN user_id TEXT`);
+    db.exec(`ALTER TABLE messages ADD COLUMN username TEXT`);
+    console.log("✅ Database migrated: Added user_id and username columns.");
+} catch (err) {
+    // Columns already exist, ignore error
+    if (!err.message.includes('duplicate column name')) {
+        console.error("⚠️ Migration warning:", err.message);
+    }
+}
+
+console.log("✅ SQLite Database initialized.");
+
+// --- Prepared Statements (Optimization) ---
+const insertTicket = db.prepare('INSERT OR IGNORE INTO tickets (channel_id, guild_id, user_id, locked, created_at) VALUES (?, ?, ?, ?, ?)');
+const updateTicketLock = db.prepare('UPDATE tickets SET locked = ? WHERE channel_id = ?');
+const getTicketStmt = db.prepare('SELECT * FROM tickets WHERE channel_id = ?');
+const softDeleteStmt = db.prepare('UPDATE tickets SET closed_at = ? WHERE channel_id = ?');
+const hardDeleteTicketStmt = db.prepare('DELETE FROM tickets WHERE channel_id = ?');
+const hardDeleteMessagesStmt = db.prepare('DELETE FROM messages WHERE channel_id = ?');
+
+const insertMessage = db.prepare('INSERT INTO messages (channel_id, role, content, user_id, username, timestamp) VALUES (?, ?, ?, ?, ?, ?)');
+const getHistoryStmt = db.prepare('SELECT role, content, user_id, username, timestamp FROM messages WHERE channel_id = ? ORDER BY timestamp ASC');
+const clearHistoryStmt = db.prepare('DELETE FROM messages WHERE channel_id = ?');
+
+const getAnalyticsStmt = db.prepare('SELECT * FROM analytics WHERE guild_id = ? AND metric = ? AND period = ?');
+const upsertAnalytics = db.prepare(`
+    INSERT INTO analytics (guild_id, metric, period, count, users)
+    VALUES (@guild_id, @metric, @period, @count, @users)
+    ON CONFLICT(guild_id, metric, period) DO UPDATE SET
+    count = count + 1,
+    users = @users
+`);
+
+const getQueryStmt = db.prepare('SELECT * FROM queries WHERE guild_id = ? AND query = ? AND period = ?');
+const upsertQuery = db.prepare(`
+    INSERT INTO queries (guild_id, query, period, count)
+    VALUES (@guild_id, @query, @period, 1)
+    ON CONFLICT(guild_id, query, period) DO UPDATE SET
+    count = count + 1
+`);
+
+const getMetaStmt = db.prepare('SELECT value FROM meta WHERE key = ?');
+const setMetaStmt = db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)');
+
+// --- API ---
+
+export async function createTicket(channelId, guildId, userId) {
+    insertTicket.run(channelId, guildId, userId, 0, new Date().toISOString());
+    await incrementMetric(guildId, 'tickets', userId);
+}
+
+export async function setTicketLock(channelId, isLocked) {
+    const info = updateTicketLock.run(isLocked ? 1 : 0, channelId);
+    if (info.changes === 0) {
+        // Create if missing (fallback)
+        insertTicket.run(channelId, 'unknown', 'unknown', isLocked ? 1 : 0, new Date().toISOString());
+    }
+}
+
+export async function lockTicket(channelId) {
+    return setTicketLock(channelId, true);
+}
+
+export async function unlockTicket(channelId) {
+    return setTicketLock(channelId, false);
+}
+
+export async function isTicketLocked(channelId) {
+    const ticket = getTicketStmt.get(channelId);
+    return ticket ? !!ticket.locked : false;
+}
+
+export async function softDeleteTicket(channelId) {
+    softDeleteStmt.run(new Date().toISOString(), channelId);
+}
+
+export async function hardDeleteTicket(channelId) {
+    const deleteTicket = db.transaction(() => {
+        hardDeleteTicketStmt.run(channelId);
+        hardDeleteMessagesStmt.run(channelId);
+    });
+    deleteTicket();
+}
+
+// --- Messages ---
+
+export async function addMessage(channelId, role, content, userId = null, username = null) {
+    insertMessage.run(channelId, role, content, userId, username, new Date().toISOString());
+}
+
+export async function getTicketHistory(channelId) {
+    return getHistoryStmt.all(channelId);
+}
+
+export async function clearHistory(channelId) {
+    clearHistoryStmt.run(channelId);
+}
+
+// --- Analytics ---
+
+export async function incrementMetric(guildId, metric, userId = null) {
+    const period = "current";
+    const current = getAnalyticsStmt.get(guildId, metric, period);
+
+    let users = [];
+    let count = 1;
+
+    if (current) {
+        users = JSON.parse(current.users || '[]');
+        count = current.count; // Will be incremented by SQL
+    }
+
+    if (userId && !users.includes(userId)) {
+        users.push(userId);
+    }
+
+    upsertAnalytics.run({
+        guild_id: guildId,
+        metric,
+        period,
+        count: 1, // SQL handles increment
+        users: JSON.stringify(users)
+    });
+}
+
+export async function trackQuery(guildId, query) {
+    const period = "current";
+    const key = query.toLowerCase().replace(/[?.!,]/g, "").trim().slice(0, 100);
+    if (!key) return;
+
+    upsertQuery.run({
+        guild_id: guildId,
+        query: key,
+        period
+    });
+}
+
+export async function getDigest(guildId) {
+    const period = "current";
+    const metrics = db.prepare('SELECT * FROM analytics WHERE guild_id = ? AND period = ?').all(guildId, period);
+    const topQueries = db.prepare('SELECT * FROM queries WHERE guild_id = ? AND period = ? ORDER BY count DESC LIMIT 5').all(guildId, period);
+
+    const result = {
+        tickets: 0,
+        answered: 0,
+        escalated: 0,
+        users: 0,
+        topQueries: topQueries.map(q => `${q.query} (${q.count})`)
+    };
+
+    const uniqueUsers = new Set();
+
+    for (const m of metrics) {
+        if (m.metric === 'tickets') result.tickets = m.count;
+        if (m.metric === 'answered') result.answered = m.count;
+        if (m.metric === 'escalated') result.escalated = m.count;
+        if (m.users) {
+            JSON.parse(m.users).forEach(u => uniqueUsers.add(u));
+        }
+    }
+    result.users = uniqueUsers.size;
+
+    return result;
+}
+
+export async function getLastDigestDate(guildId) {
+    const row = getMetaStmt.get(`digest_${guildId}`);
+    return row ? parseInt(row.value) : 0;
+}
+
+export async function setLastDigestDate(guildId, timestamp) {
+    setMetaStmt.run(`digest_${guildId}`, timestamp.toString());
+}
+
+export async function resetDigest(guildId) {
+    const period = "current";
+    db.prepare('DELETE FROM analytics WHERE guild_id = ? AND period = ?').run(guildId, period);
+    db.prepare('DELETE FROM queries WHERE guild_id = ? AND period = ?').run(guildId, period);
+}
+
+export async function getUserStats(guildId, userId) {
+    const userTickets = db.prepare('SELECT * FROM tickets WHERE guild_id = ? AND user_id = ?').all(guildId, userId);
+    const openTickets = userTickets.filter(t => !t.closed_at).length;
+    const closedTickets = userTickets.filter(t => t.closed_at).length;
+
+    return {
+        totalTickets: userTickets.length,
+        openTickets,
+        closedTickets
+    };
+}
+
+// --- Auto-Archiver (Optional for SQLite, but good for hygiene) ---
+// Runs every hour instead of 5 seconds
+setInterval(() => {
+    const THIRTY_DAYS_AGO = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const result = db.prepare('DELETE FROM tickets WHERE closed_at IS NOT NULL AND closed_at < ?').run(THIRTY_DAYS_AGO);
+    if (result.changes > 0) {
+        console.log(`🧹 Auto-Archiver: Deleted ${result.changes} old tickets.`);
+    }
+}, 60 * 60 * 1000);

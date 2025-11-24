@@ -1,0 +1,1144 @@
+{
+  "tickets": [
+    {
+      "channel_id": "1442080671526031371",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T09:13:44.816Z"
+    },
+    {
+      "channel_id": "1442081744542240859",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T09:18:00.608Z"
+    },
+    {
+      "channel_id": "1442084391940657225",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T09:28:32.060Z",
+      "closed_at": "2025-11-23T09:41:21.871Z"
+    },
+    {
+      "channel_id": "1442088077991612557",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T09:43:10.921Z",
+      "closed_at": "2025-11-23T09:43:44.099Z"
+    },
+    {
+      "channel_id": "1442088705996361873",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T09:45:40.341Z",
+      "closed_at": "2025-11-23T09:59:04.731Z"
+    },
+    {
+      "channel_id": "1442092579280785459",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T10:01:03.718Z",
+      "closed_at": "2025-11-23T10:02:50.280Z"
+    },
+    {
+      "channel_id": "1442093141049082051",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 1,
+      "created_at": "2025-11-23T10:03:17.765Z",
+      "closed_at": "2025-11-23T10:04:50.947Z"
+    },
+    {
+      "channel_id": "1442093609657831546",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T10:05:09.803Z",
+      "closed_at": "2025-11-23T10:26:47.548Z"
+    },
+    {
+      "channel_id": "1442101165193166970",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T10:35:11.113Z",
+      "closed_at": "2025-11-23T10:35:47.456Z"
+    },
+    {
+      "channel_id": "1442102786547515567",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T10:41:37.244Z",
+      "closed_at": "2025-11-23T10:42:22.915Z"
+    },
+    {
+      "channel_id": "1442127210625368115",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T12:18:39.931Z",
+      "closed_at": "2025-11-23T12:19:42.611Z"
+    },
+    {
+      "channel_id": "1442128570309677146",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T12:24:04.042Z",
+      "closed_at": "2025-11-23T12:24:30.023Z"
+    },
+    {
+      "channel_id": "1442133459945521243",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T12:43:30.024Z",
+      "closed_at": "2025-11-23T12:50:39.890Z"
+    },
+    {
+      "channel_id": "1442135295418962032",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T12:50:47.725Z",
+      "closed_at": "2025-11-23T12:52:00.522Z"
+    },
+    {
+      "channel_id": "1442142630627508307",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T13:19:56.462Z",
+      "closed_at": "2025-11-23T13:22:42.896Z"
+    },
+    {
+      "channel_id": "1442222748305719338",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T18:38:18.625Z",
+      "closed_at": "2025-11-23T18:50:56.918Z"
+    },
+    {
+      "channel_id": "1442226083725316209",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T18:51:33.344Z",
+      "closed_at": "2025-11-23T19:03:58.869Z"
+    },
+    {
+      "channel_id": "1442229308495106048",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T19:04:23.120Z",
+      "closed_at": "2025-11-23T19:06:05.440Z"
+    },
+    {
+      "channel_id": "1442285708189630585",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T22:48:28.515Z",
+      "closed_at": "2025-11-23T22:53:45.458Z"
+    },
+    {
+      "channel_id": "1442288944195829861",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T23:01:20.117Z",
+      "closed_at": "2025-11-23T23:02:39.398Z"
+    },
+    {
+      "channel_id": "1442291982549651487",
+      "guild_id": "1223024726796931082",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-23T23:13:23.924Z",
+      "closed_at": "2025-11-23T23:14:38.827Z"
+    },
+    {
+      "channel_id": "1442538747303563395",
+      "locked": true,
+      "created_at": "2025-11-24T21:20:57.166Z",
+      "closed_at": "2025-11-24T21:23:26.597Z"
+    },
+    {
+      "channel_id": "1442626807726866536",
+      "guild_id": "1442306492857585747",
+      "user_id": "1107791960045002793",
+      "locked": false,
+      "created_at": "2025-11-24T21:23:54.985Z",
+      "closed_at": "2025-11-24T21:30:21.219Z"
+    },
+    {
+      "channel_id": "1442628622652539153",
+      "guild_id": "1442306492857585747",
+      "user_id": "1072128967898824725",
+      "locked": false,
+      "created_at": "2025-11-24T21:31:07.917Z",
+      "closed_at": "2025-11-24T21:37:44.190Z"
+    },
+    {
+      "channel_id": "1442631441765896233",
+      "guild_id": "1442306492857585747",
+      "user_id": "1107791960045002793",
+      "locked": false,
+      "created_at": "2025-11-24T21:42:20.031Z",
+      "closed_at": "2025-11-24T21:43:19.006Z"
+    },
+    {
+      "channel_id": "1442631861036912761",
+      "guild_id": "1442306492857585747",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-24T21:44:01.434Z",
+      "closed_at": "2025-11-24T21:44:34.687Z"
+    },
+    {
+      "channel_id": "1442633948843872337",
+      "guild_id": "1442306492857585747",
+      "user_id": "1072128967898824725",
+      "locked": 0,
+      "created_at": "2025-11-24T21:52:17.446Z",
+      "closed_at": "2025-11-24T21:59:50.746Z"
+    }
+  ],
+  "messages": [
+    {
+      "id": 1763889224836,
+      "channel_id": "1442080671526031371",
+      "role": "user",
+      "content": "Hi",
+      "timestamp": "2025-11-23T09:13:44.836Z"
+    },
+    {
+      "id": 1763889238497,
+      "channel_id": "1442080671526031371",
+      "role": "user",
+      "content": "Tell me about all this",
+      "timestamp": "2025-11-23T09:13:58.497Z"
+    },
+    {
+      "id": 1763889256933,
+      "channel_id": "1442080671526031371",
+      "role": "assistant",
+      "content": "Future Finance is a **decentralized Web3 ecosystem** designed to revolutionize financial services by bridging traditional finance with blockchain technology. Our mission is to create a comprehensive suite of financial products that are accessible, transparent, and secure for users worldwide.\n\n### Key Components of Future Finance:\n\n1. **Ecosystem Products**:\n   - **FutureSwap**: An advanced Automated Market Maker (AMM) with concentrated liquidity and multi-chain compatibility.\n   - **FutureLend**: A decentralized lending protocol offering undercollateralized borrowing options.\n   - **FutureStake**: A liquid staking solution that provides auto-compounding rewards.\n   - **FutureBridge**: A cross-chain interoperability protocol for seamless asset transfers.\n   - **FutureWallet**: A non-custodial wallet with social recovery features.\n\n2. **Tokenomics**:\n   - The native token, **$FUTURE**, serves multiple purposes including governance, staking rewards, fee reductions, and access to premium features.\n   - Total supply is **1,000,000,000 $FUTURE** tokens, distributed across various categories such as ecosystem development, team and advisors, private and public sales, liquidity mining, and treasury.\n\n3. **Governance Model**:\n   - Governed by a **Decentralized Autonomous Organization (DAO)**, allowing token holders to propose and vote on changes to the protocol.\n   - Voting mechanisms include time-weighted voting and delegated voting to prevent whale dominance.\n\n4. **Roadmap**:\n   - **Phase 1** (Q4 2024 - Q1 2025): Mainnet launch, FutureSwap V1 release, and initial liquidity mining.\n   - **Phase 2** (Q2 2025 - Q4 2025): Launch of FutureLend and FutureStake, cross-chain bridge deployment, and DAO governance implementation.\n   - **Phase 3** (2026): Future Chain testnet launch and institutional product suite development.\n   - **Phase 4** (2027+): Full ecosystem decentralization an…",
+      "timestamp": "2025-11-23T09:14:16.933Z"
+    },
+    {
+      "id": 1763889274338,
+      "channel_id": "1442080671526031371",
+      "role": "user",
+      "content": "What is the total supply?",
+      "timestamp": "2025-11-23T09:14:34.338Z"
+    },
+    {
+      "id": 1763889280684,
+      "channel_id": "1442080671526031371",
+      "role": "assistant",
+      "content": "The total supply of **$FUTURE** tokens is **1,000,000,000**. This supply is distributed across various categories, including ecosystem development, team and advisors, private and public sales, liquidity mining, and treasury.",
+      "timestamp": "2025-11-23T09:14:40.684Z"
+    },
+    {
+      "id": 1763889317443,
+      "channel_id": "1442080671526031371",
+      "role": "user",
+      "content": "What did I just say?",
+      "timestamp": "2025-11-23T09:15:17.443Z"
+    },
+    {
+      "id": 1763889321976,
+      "channel_id": "1442080671526031371",
+      "role": "assistant",
+      "content": "You asked about the **total supply** of **$FUTURE** tokens, which is **1,000,000,000**. If you have any more questions or need further information, feel free to ask!",
+      "timestamp": "2025-11-23T09:15:21.976Z"
+    },
+    {
+      "id": 1763889480625,
+      "channel_id": "1442081744542240859",
+      "role": "user",
+      "content": "Hello",
+      "timestamp": "2025-11-23T09:18:00.625Z"
+    },
+    {
+      "id": 1763889490679,
+      "channel_id": "1442081744542240859",
+      "role": "user",
+      "content": "Tell me more about the project",
+      "timestamp": "2025-11-23T09:18:10.679Z"
+    },
+    {
+      "id": 1763889502931,
+      "channel_id": "1442081744542240859",
+      "role": "assistant",
+      "content": "Future Finance is a **decentralized Web3 ecosystem** designed to revolutionize financial services by bridging traditional finance with blockchain technology. Our mission is to create a comprehensive and user-friendly decentralized finance (DeFi) ecosystem that empowers individuals globally to take control of their financial futures.\n\n### Key Features of Future Finance:\n\n1. **Ecosystem Components**:\n   - **FutureSwap**: An advanced Automated Market Maker (AMM) with concentrated liquidity, low slippage, and multi-chain compatibility.\n   - **FutureLend**: A decentralized lending protocol offering undercollateralized options and credit scoring.\n   - **FutureStake**: A liquid staking solution that provides auto-compounding rewards and validator delegation.\n   - **FutureBridge**: A cross-chain interoperability protocol for seamless asset transfers.\n   - **FutureWallet**: A non-custodial wallet with social recovery and institutional-grade security.\n\n2. **Governance Model**:\n   - Governed by the **Future Finance DAO**, allowing token holders to create and vote on proposals affecting the protocol and treasury management.\n   - Features a **time-weighted voting mechanism** to ensure fair representation and prevent whale dominance.\n\n3. **Tokenomics**:\n   - The ecosystem is powered by the **$FUTURE token**, which facilitates governance, staking, fee reductions, and access to premium features.\n   - Total supply is **1,000,000,000 tokens**, with a carefully designed emission schedule to ensure sustainable growth.\n\n4. **Roadmap**:\n   - **Phase 1**: Foundation (Q4 2024 - Q1 2025) includes the mainnet launch and FutureSwap V1 release.\n   - **Phase 2**: Expansion (Q2 2025 - Q4 2025) will see the launch of FutureLend and FutureStake, along with cross-chain bridge deployment.\n   - **Phase 3**: Maturation (2026) focuses on Future Chain testnet launch and institutional product suite.\n   - *…",
+      "timestamp": "2025-11-23T09:18:22.931Z"
+    },
+    {
+      "id": 1763889529204,
+      "channel_id": "1442081744542240859",
+      "role": "user",
+      "content": "What did I just ask?",
+      "timestamp": "2025-11-23T09:18:49.204Z"
+    },
+    {
+      "id": 1763889535553,
+      "channel_id": "1442081744542240859",
+      "role": "assistant",
+      "content": "You asked for more information about the Future Finance project. I provided an overview of its mission, key features, governance model, tokenomics, and roadmap. If you have any specific questions or need further details, feel free to ask!",
+      "timestamp": "2025-11-23T09:18:55.553Z"
+    },
+    {
+      "id": 1763890112062,
+      "channel_id": "1442084391940657225",
+      "role": "user",
+      "content": "Hi",
+      "timestamp": "2025-11-23T09:28:32.062Z"
+    },
+    {
+      "id": 1763890125972,
+      "channel_id": "1442084391940657225",
+      "role": "user",
+      "content": "Who is the ceo",
+      "timestamp": "2025-11-23T09:28:45.972Z"
+    },
+    {
+      "id": 1763890130493,
+      "channel_id": "1442084391940657225",
+      "role": "assistant",
+      "content": "The CEO of Future Finance is **Dr. 7EVEN IBN MAKNAEcd**. He has a background as the former Head of Quantitative Research at Goldman Sachs and holds a PhD in Computer Science from Stanford University, with over 15 years of experience in financial technology.",
+      "timestamp": "2025-11-23T09:28:50.493Z"
+    },
+    {
+      "id": 1763890990921,
+      "channel_id": "1442088077991612557",
+      "role": "user",
+      "content": "Hey",
+      "timestamp": "2025-11-23T09:43:10.921Z"
+    },
+    {
+      "id": 1763890998604,
+      "channel_id": "1442088077991612557",
+      "role": "user",
+      "content": "Love you byeee",
+      "timestamp": "2025-11-23T09:43:18.604Z"
+    },
+    {
+      "id": 1763891003038,
+      "channel_id": "1442088077991612557",
+      "role": "assistant",
+      "content": "Thank you! We appreciate your support! If you have any questions in the future, feel free to reach out. Have a great day!",
+      "timestamp": "2025-11-23T09:43:23.038Z"
+    },
+    {
+      "id": 1763891140341,
+      "channel_id": "1442088705996361873",
+      "role": "user",
+      "content": "Hi",
+      "timestamp": "2025-11-23T09:45:40.341Z"
+    },
+    {
+      "id": 1763892063720,
+      "channel_id": "1442092579280785459",
+      "role": "user",
+      "content": "I need to know more about the project",
+      "timestamp": "2025-11-23T10:01:03.720Z"
+    },
+    {
+      "id": 1763892078080,
+      "channel_id": "1442092579280785459",
+      "role": "assistant",
+      "content": "Future Finance is a **decentralized Web3 ecosystem** designed to revolutionize financial services by bridging traditional finance with blockchain technology. Our mission is to create a comprehensive and user-friendly suite of financial products that are accessible to everyone, regardless of their geographical location or economic status.\n\n### Key Components of Future Finance:\n\n1. **FutureSwap**: An advanced Automated Market Maker (AMM) that offers concentrated liquidity, low slippage, and multi-chain compatibility.\n   \n2. **FutureLend**: A decentralized lending protocol that provides undercollateralized borrowing options and credit scoring.\n\n3. **FutureStake**: A liquid staking solution that allows users to stake their assets while earning auto-compounding rewards.\n\n4. **FutureBridge**: A cross-chain interoperability protocol that enables seamless asset transfers across different blockchains.\n\n5. **FutureWallet**: A non-custodial wallet featuring social recovery and institutional-grade security.\n\n### Governance Model:\nFuture Finance operates under a **Decentralized Autonomous Organization (DAO)**, allowing token holders to participate in governance through a proposal system, voting mechanisms, and delegated voting options.\n\n### Tokenomics:\nThe ecosystem is powered by the **$FUTURE token**, which serves multiple purposes, including governance participation, staking rewards, fee reductions, and access to premium features. The total supply is capped at **1,000,000,000 tokens**.\n\n### Roadmap:\nThe project is structured into phases:\n- **Phase 1 (Q4 2024 - Q1 2025)**: Mainnet launch, FutureSwap V1 release, and initial liquidity mining programs.\n- **Phase 2 (Q2 2025 - Q4 2025)**: Launch of FutureLend and FutureStake, cross-chain bridge deployment, and DAO governance implementation.\n- **Phase 3 (2026)**: Future Chain testnet launch and institutional product suite development.\n…",
+      "timestamp": "2025-11-23T10:01:18.080Z"
+    },
+    {
+      "id": 1763892197765,
+      "channel_id": "1442093141049082051",
+      "role": "user",
+      "content": "Who is the ceo",
+      "timestamp": "2025-11-23T10:03:17.765Z"
+    },
+    {
+      "id": 1763892200798,
+      "channel_id": "1442093141049082051",
+      "role": "assistant",
+      "content": "The CEO of Future Finance is **Dr. 7EVEN IBN MAKNAEcd**. He has a background as the former Head of Quantitative Research at Goldman Sachs and holds a PhD in Computer Science from Stanford University, with over 15 years of experience in financial technology.",
+      "timestamp": "2025-11-23T10:03:20.798Z"
+    },
+    {
+      "id": 1763892309804,
+      "channel_id": "1442093609657831546",
+      "role": "user",
+      "content": "I need to know about the staking",
+      "timestamp": "2025-11-23T10:05:09.804Z"
+    },
+    {
+      "id": 1763892315042,
+      "channel_id": "1442093609657831546",
+      "role": "assistant",
+      "content": "The **FutureStake Solution** offers a robust staking mechanism within the Future Finance ecosystem. Here are the key features:\n\n### **1. Liquid Staking Tokens**\n- Users receive **stFUTURE tokens** that represent their staked positions. These tokens can be utilized across the DeFi ecosystem, allowing for greater flexibility and liquidity.\n\n### **2. Validator Network**\n- The staking process is supported by a **decentralized validator network**. This network includes slashing insurance and performance-based rewards, ensuring that stakers are protected and incentivized.\n\n### **3. Auto-Compounding**\n- Stakers benefit from **automatic reward compounding**, which maximizes returns over time without the need for manual intervention.\n\n### **Benefits of Staking**\n- **Earning Rewards**: Users can earn protocol revenue through staking.\n- **Governance Participation**: Staking $FUTURE allows users to receive **veFUTURE** (vote-escrowed tokens), enabling participation in governance decisions.\n\nIf you have any more specific questions about staking or need assistance with the process, feel free to ask!",
+      "timestamp": "2025-11-23T10:05:15.042Z"
+    },
+    {
+      "id": 1763892386297,
+      "channel_id": "1442093609657831546",
+      "role": "user",
+      "content": "What was the last question I asked",
+      "timestamp": "2025-11-23T10:06:26.297Z"
+    },
+    {
+      "id": 1763892391132,
+      "channel_id": "1442093609657831546",
+      "role": "assistant",
+      "content": "Your last question was about staking, specifically asking for information regarding it. If you have any further questions or need more details, feel free to ask!",
+      "timestamp": "2025-11-23T10:06:31.132Z"
+    },
+    {
+      "id": 1763894111116,
+      "channel_id": "1442101165193166970",
+      "role": "user",
+      "content": "Hi",
+      "timestamp": "2025-11-23T10:35:11.116Z"
+    },
+    {
+      "id": 1763894114902,
+      "channel_id": "1442101165193166970",
+      "role": "assistant",
+      "content": "Hello! How can I assist you today?",
+      "timestamp": "2025-11-23T10:35:14.902Z"
+    },
+    {
+      "id": 1763894497244,
+      "channel_id": "1442102786547515567",
+      "role": "user",
+      "content": "hello",
+      "timestamp": "2025-11-23T10:41:37.244Z"
+    },
+    {
+      "id": 1763894500771,
+      "channel_id": "1442102786547515567",
+      "role": "assistant",
+      "content": "Hello! How can I assist you today?",
+      "timestamp": "2025-11-23T10:41:40.771Z"
+    },
+    {
+      "id": 1763894510805,
+      "channel_id": "1442102786547515567",
+      "role": "user",
+      "content": "<script>alert('hacked')</script>",
+      "timestamp": "2025-11-23T10:41:50.805Z"
+    },
+    {
+      "id": 1763894515679,
+      "channel_id": "1442102786547515567",
+      "role": "assistant",
+      "content": "I'm here to help with any questions or information you need about Future Finance. If you have any specific inquiries or topics you'd like to discuss, feel free to ask!",
+      "timestamp": "2025-11-23T10:41:55.679Z"
+    },
+    {
+      "id": 1763900319932,
+      "channel_id": "1442127210625368115",
+      "role": "user",
+      "content": "tell me about the token",
+      "timestamp": "2025-11-23T12:18:39.932Z"
+    },
+    {
+      "id": 1763900331022,
+      "channel_id": "1442127210625368115",
+      "role": "assistant",
+      "content": "The **$FUTURE token** is the backbone of the Future Finance ecosystem, designed to facilitate various functions within our decentralized financial platform. Here are the key aspects of the token:\n\n### **Tokenomics**\n- **Total Supply**: 1,000,000,000 $FUTURE\n- **Distribution**:\n  - **Ecosystem Development**: 25% (250,000,000 tokens)\n  - **Team and Advisors**: 15% (150,000,000 tokens) - 4-year vesting\n  - **Private Sale**: 12% (120,000,000 tokens) - 1-year cliff, 2-year vesting\n  - **Public Sale**: 8% (80,000,000 tokens) - No lockup\n  - **Liquidity Mining**: 20% (200,000,000 tokens) - 4-year emission\n  - **Treasury**: 12% (120,000,000 tokens) - Community governed\n  - **Foundation Reserve**: 8% (80,000,000 tokens) - 5-year lockup\n\n### **Token Utility**\n1. **Governance**: $FUTURE holders can participate in protocol governance through our decentralized autonomous organization (DAO).\n2. **Staking Rewards**: Users can stake $FUTURE to earn protocol revenue and receive veFUTURE (vote-escrowed tokens).\n3. **Fee Reduction**: Holding $FUTURE provides tiered discounts on protocol fees.\n4. **Access to Premium Features**: Certain advanced features require ownership of $FUTURE tokens.\n\n### **Emission Schedule**\n- **Year 1**: 15% of total supply\n- **Year 2**: 12% of total supply  \n- **Year 3**: 10% of total supply\n- **Year 4**: 8% of total supply\n- **Years 5-10**: 5% annual emission reduction\n\nThe $FUTURE token is designed to ensure sustainable growth and long-term value creation within the Future Finance ecosystem, enabling users to engage actively in governance and benefit from various financial services. If you have any more questions or need further details, feel free to ask!",
+      "timestamp": "2025-11-23T12:18:51.022Z"
+    },
+    {
+      "id": 1763900644043,
+      "channel_id": "1442128570309677146",
+      "role": "user",
+      "content": "hi",
+      "timestamp": "2025-11-23T12:24:04.043Z"
+    },
+    {
+      "id": 1763900647555,
+      "channel_id": "1442128570309677146",
+      "role": "assistant",
+      "content": "Hello! How can I assist you today?",
+      "timestamp": "2025-11-23T12:24:07.555Z"
+    },
+    {
+      "id": 1763901810025,
+      "channel_id": "1442133459945521243",
+      "role": "user",
+      "content": "Hello",
+      "timestamp": "2025-11-23T12:43:30.025Z"
+    },
+    {
+      "id": 1763901814251,
+      "channel_id": "1442133459945521243",
+      "role": "assistant",
+      "content": "I do not have that information in my database. A moderator will assist you shortly.",
+      "timestamp": "2025-11-23T12:43:34.251Z"
+    },
+    {
+      "id": 1763901996850,
+      "channel_id": "1442133459945521243",
+      "role": "user",
+      "content": "Who are you?",
+      "timestamp": "2025-11-23T12:46:36.850Z"
+    },
+    {
+      "id": 1763902002652,
+      "channel_id": "1442133459945521243",
+      "role": "assistant",
+      "content": "I am Veritas, the advanced AI assistant for Future Finance, here to provide accurate and professional assistance regarding our decentralized Web3 ecosystem, including products, tokenomics, staking, and roadmap details. How can I assist you today?",
+      "timestamp": "2025-11-23T12:46:42.652Z"
+    },
+    {
+      "id": 1763902015978,
+      "channel_id": "1442133459945521243",
+      "role": "user",
+      "content": "Ok nice",
+      "timestamp": "2025-11-23T12:46:55.978Z"
+    },
+    {
+      "id": 1763902020335,
+      "channel_id": "1442133459945521243",
+      "role": "assistant",
+      "content": "I do not have that information in my database. <@&1223025594921390081> will assist you shortly.",
+      "timestamp": "2025-11-23T12:47:00.335Z"
+    },
+    {
+      "id": 1763902046325,
+      "channel_id": "1442133459945521243",
+      "role": "user",
+      "content": "Ok tell me more about the project",
+      "timestamp": "2025-11-23T12:47:26.325Z"
+    },
+    {
+      "id": 1763902058566,
+      "channel_id": "1442133459945521243",
+      "role": "assistant",
+      "content": "Future Finance represents a significant advancement in decentralized financial infrastructure, aiming to bridge traditional finance with Web3 technologies. Here are the key aspects of the project:\n\n### Vision and Mission\n- **Vision**: A world where financial services are borderless, transparent, and accessible to everyone.\n- **Mission**: To create a comprehensive and user-friendly DeFi ecosystem that empowers individuals to control their financial futures.\n\n### Core Principles\n- **Decentralization**: True ownership and control for users.\n- **Transparency**: Open-source code and verifiable on-chain operations.\n- **Accessibility**: Intuitive interfaces for all users.\n- **Security**: Multi-layered security protocols and regular audits.\n- **Innovation**: Continuous development and integration of emerging technologies.\n\n### Key Components of the Ecosystem\n1. **FutureSwap**: An advanced Automated Market Maker (AMM) with concentrated liquidity and multi-chain compatibility.\n2. **FutureLend**: A decentralized lending protocol offering undercollateralized options and credit scoring.\n3. **FutureStake**: A liquid staking solution with auto-compounding rewards.\n4. **FutureBridge**: A cross-chain interoperability protocol for seamless asset transfers.\n5. **FutureWallet**: A non-custodial wallet featuring social recovery and institutional-grade security.\n\n### Tokenomics\n- **Token**: $FUTURE\n- **Total Supply**: 1,000,000,000 tokens\n- **Utility**: Governance participation, staking rewards, fee reductions, and access to premium features.\n\n### Roadmap\n- **Phase 1 (Q4 2024 - Q1 2025)**: Mainnet launch, FutureSwap V1 release, and initial liquidity mining programs.\n- **Phase 2 (Q2 2025 - Q4 2025)**: Launch of FutureLend and FutureStake, cross-chain bridge deployment, and DAO governance implementation.\n- **Phase 3 (2026)**: Future Chain testnet launch and institutional product suite.\n- **P…",
+      "timestamp": "2025-11-23T12:47:38.566Z"
+    },
+    {
+      "id": 1763902212616,
+      "channel_id": "1442133459945521243",
+      "role": "user",
+      "content": "Ok nice",
+      "timestamp": "2025-11-23T12:50:12.616Z"
+    },
+    {
+      "id": 1763902217256,
+      "channel_id": "1442133459945521243",
+      "role": "assistant",
+      "content": "I do not have that information in my database. <@&1223025594921390081> will assist you shortly.",
+      "timestamp": "2025-11-23T12:50:17.256Z"
+    },
+    {
+      "id": 1763902247725,
+      "channel_id": "1442135295418962032",
+      "role": "user",
+      "content": "Hello",
+      "timestamp": "2025-11-23T12:50:47.725Z"
+    },
+    {
+      "id": 1763902248075,
+      "channel_id": "1442135295418962032",
+      "role": "assistant",
+      "content": "Hello <@1072128967898824725> — I’m here. How can I help you with the project?",
+      "timestamp": "2025-11-23T12:50:48.075Z"
+    },
+    {
+      "id": 1763902254999,
+      "channel_id": "1442135295418962032",
+      "role": "user",
+      "content": "Who are you",
+      "timestamp": "2025-11-23T12:50:54.999Z"
+    },
+    {
+      "id": 1763902258914,
+      "channel_id": "1442135295418962032",
+      "role": "assistant",
+      "content": "I am Veritas, the advanced AI assistant for Future Finance. I'm here to provide you with accurate information about our decentralized financial ecosystem, including our products, tokenomics, roadmap, and more. How can I assist you today?",
+      "timestamp": "2025-11-23T12:50:58.914Z"
+    },
+    {
+      "id": 1763902273536,
+      "channel_id": "1442135295418962032",
+      "role": "user",
+      "content": "That’s great",
+      "timestamp": "2025-11-23T12:51:13.536Z"
+    },
+    {
+      "id": 1763902277248,
+      "channel_id": "1442135295418962032",
+      "role": "assistant",
+      "content": "Thank you! If you have any questions or need assistance with Future Finance, feel free to ask.",
+      "timestamp": "2025-11-23T12:51:17.248Z"
+    },
+    {
+      "id": 1763902284018,
+      "channel_id": "1442135295418962032",
+      "role": "user",
+      "content": "Ok nice",
+      "timestamp": "2025-11-23T12:51:24.018Z"
+    },
+    {
+      "id": 1763902287759,
+      "channel_id": "1442135295418962032",
+      "role": "assistant",
+      "content": "Thank you! If you have any questions or need assistance with Future Finance, feel free to ask.",
+      "timestamp": "2025-11-23T12:51:27.759Z"
+    },
+    {
+      "id": 1763903996463,
+      "channel_id": "1442142630627508307",
+      "role": "user",
+      "content": "hi",
+      "timestamp": "2025-11-23T13:19:56.463Z"
+    },
+    {
+      "id": 1763903996731,
+      "channel_id": "1442142630627508307",
+      "role": "assistant",
+      "content": "Hello <@1072128967898824725> — I’m here. How can I help you with the project?",
+      "timestamp": "2025-11-23T13:19:56.731Z"
+    },
+    {
+      "id": 1763904010446,
+      "channel_id": "1442142630627508307",
+      "role": "user",
+      "content": "love this fam",
+      "timestamp": "2025-11-23T13:20:10.446Z"
+    },
+    {
+      "id": 1763904014750,
+      "channel_id": "1442142630627508307",
+      "role": "assistant",
+      "content": "Thank you! I'm glad to hear that. If you have any questions or need assistance with Future Finance, feel free to ask!",
+      "timestamp": "2025-11-23T13:20:14.750Z"
+    },
+    {
+      "id": 1763904031780,
+      "channel_id": "1442142630627508307",
+      "role": "user",
+      "content": "who is the ceo",
+      "timestamp": "2025-11-23T13:20:31.780Z"
+    },
+    {
+      "id": 1763904038176,
+      "channel_id": "1442142630627508307",
+      "role": "assistant",
+      "content": "The CEO of Future Finance is **Dr. 7EVEN IBN MAKNAEcd**. He has a PhD in Computer Science from Stanford University and over 15 years of experience in financial technology, previously serving as the Head of Quantitative Research at Goldman Sachs.",
+      "timestamp": "2025-11-23T13:20:38.176Z"
+    },
+    {
+      "id": 1763904138423,
+      "channel_id": "1442142630627508307",
+      "role": "user",
+      "content": "ok thanks",
+      "timestamp": "2025-11-23T13:22:18.423Z"
+    },
+    {
+      "id": 1763904142567,
+      "channel_id": "1442142630627508307",
+      "role": "assistant",
+      "content": "You're welcome! If you have any more questions or need assistance, just let me know.",
+      "timestamp": "2025-11-23T13:22:22.567Z"
+    },
+    {
+      "id": 1763923098637,
+      "channel_id": "1442222748305719338",
+      "role": "user",
+      "content": "hi",
+      "timestamp": "2025-11-23T18:38:18.637Z"
+    },
+    {
+      "id": 1763923099015,
+      "channel_id": "1442222748305719338",
+      "role": "assistant",
+      "content": "Hello <@1072128967898824725> — I’m here. How can I help you with the project?",
+      "timestamp": "2025-11-23T18:38:19.015Z"
+    },
+    {
+      "id": 1763923113908,
+      "channel_id": "1442222748305719338",
+      "role": "user",
+      "content": "tell me more about the project",
+      "timestamp": "2025-11-23T18:38:33.908Z"
+    },
+    {
+      "id": 1763923128685,
+      "channel_id": "1442222748305719338",
+      "role": "assistant",
+      "content": "The **Solaris Protocol** is an innovative decentralized finance (DeFi) platform designed to promote sustainability through its unique **Proof-of-Green (PoG)** consensus layer. Here are the key aspects of the project:\n\n### Mission & Vision\n- **Mission**: Empower users globally through a sustainable financial network that rewards eco-friendly blockchain interactions.\n- **Vision**: Create a blockchain landscape where financial freedom and environmental sustainability coexist.\n\n### Core Components\n1. **SolarDEX**: An energy-efficient automated market maker (AMM) that offers carbon-fee rebates for liquidity providers.\n2. **SolarStake**: A green staking platform that rewards users with **Carbon Yield Credits (CYC)**.\n3. **SolarBridge**: A cross-chain module for low-energy asset transfers to eco-optimized networks.\n4. **SolarVault**: A yield aggregator that optimizes returns based on energy-cost metadata.\n\n### Key Innovations\n- **Proof-of-Green Consensus (PoG)**: Validators earn higher rewards when powered by renewable energy sources.\n- **CarbonYield Credits (CYC)**: Tokenized rewards pegged to real carbon offsets, tradable across SolarDEX.\n- **Smart Energy Indexing**: A machine learning engine that monitors validator sustainability performance.\n\n### Tokenomics\n- **Total Supply**: 800,000,000 $SOLR tokens.\n- **Utility**: Governance voting, staking rewards, fee discounts on SolarDEX, and access to premium eco-markets.\n\n### Roadmap\n- **Phase I (2025)**: Launch of Solaris Chain testnet and SolarDEX beta.\n- **Phase II (2026)**: Launch of the CarbonYield marketplace and mobile green wallet.\n- **Phase III (2027+)**: Introduction of real-world carbon bonds and a global green DeFi credit system.\n\n### Governance Model\n- Governed by the **Solaris DAO** with quadratic voting for fairness and specific voting requirements for protocol upgrades and treasury spending.\n\n### Strategic Partne…",
+      "timestamp": "2025-11-23T18:38:48.685Z"
+    },
+    {
+      "id": 1763923893344,
+      "channel_id": "1442226083725316209",
+      "role": "user",
+      "content": "tell me more about the project",
+      "timestamp": "2025-11-23T18:51:33.344Z"
+    },
+    {
+      "id": 1763923905751,
+      "channel_id": "1442226083725316209",
+      "role": "assistant",
+      "content": "The **Solaris Protocol** is an innovative decentralized finance (DeFi) platform designed to promote sustainability through its unique **Proof-of-Green (PoG)** consensus layer. Here are the key aspects of the project:\n\n### Mission & Vision\n- **Mission**: Empower users globally through a sustainable financial network that rewards eco-friendly blockchain interactions.\n- **Vision**: Create a blockchain landscape where financial freedom and environmental sustainability coexist.\n\n### Key Components\n1. **SolarDEX**: An energy-efficient automated market maker (AMM) that offers carbon-fee rebates for liquidity providers.\n2. **SolarStake**: A green staking platform that rewards users with **Carbon Yield Credits (CYC)**.\n3. **SolarBridge**: A cross-chain module for low-energy asset transfers to eco-optimized networks.\n4. **SolarVault**: A yield aggregator that optimizes returns based on energy-cost metadata.\n\n### Tokenomics\n- **Token**: $SOLR\n- **Total Supply**: 800,000,000 tokens\n- **Utility**: Governance voting, staking rewards, fee discounts on SolarDEX, and access to premium eco-markets.\n\n### Governance Model\n- Governed by the **Solaris DAO** with quadratic voting for fairness.\n- Voting requirements vary based on the type of proposal, ensuring community engagement in decision-making.\n\n### Roadmap\n- **Phase I (2025)**: Launch of Solaris Chain testnet and SolarDEX beta.\n- **Phase II (2026)**: Launch of the CarbonYield marketplace and mobile green wallet.\n- **Phase III (2027+)**: Introduction of real-world carbon bonds and a global green DeFi credit system.\n\n### Strategic Partnerships\n- Collaborations with organizations like **CarbonTrust International** and **Chainlink Green Oracles** to enhance sustainability and compliance.\n\n### Risk Analysis\n- The project acknowledges potential regulatory uncertainties and market volatility, with strategies in place for mitigation.\n\nSolaris…",
+      "timestamp": "2025-11-23T18:51:45.751Z"
+    },
+    {
+      "id": 1763924663120,
+      "channel_id": "1442229308495106048",
+      "role": "user",
+      "content": "tell me more about the project",
+      "timestamp": "2025-11-23T19:04:23.120Z"
+    },
+    {
+      "id": 1763924675923,
+      "channel_id": "1442229308495106048",
+      "role": "assistant",
+      "content": "The **Solaris Protocol** is an innovative decentralized finance (DeFi) platform designed to promote sustainability through its unique **Proof-of-Green (PoG)** consensus layer. Here are the key aspects of the project:\n\n### Mission & Vision\n- **Mission**: Empower users globally through a sustainable financial network that rewards eco-friendly blockchain interactions.\n- **Vision**: Create a blockchain landscape where financial freedom and environmental sustainability coexist.\n\n### Core Components\n1. **SolarDEX**: An energy-efficient automated market maker (AMM) that offers carbon-fee rebates for liquidity providers.\n2. **SolarStake**: A green staking platform that rewards users with **Carbon Yield Credits (CYC)**.\n3. **SolarBridge**: A cross-chain module for low-energy asset transfers to eco-optimized networks.\n4. **SolarVault**: A yield aggregator that optimizes returns based on energy-cost metadata.\n\n### Tokenomics\n- **Token**: $SOLR\n- **Total Supply**: 800,000,000 tokens\n- **Utility**: Governance voting, staking rewards, fee discounts, validator bonding, and access to premium eco-markets.\n\n### Governance Model\n- Governed by the **Solaris DAO** with quadratic voting to ensure fairness.\n- Voting requirements vary based on the type of proposal, ensuring community involvement in decision-making.\n\n### Roadmap\n- **Phase I (2025)**: Launch of Solaris Chain testnet and SolarDEX beta.\n- **Phase II (2026)**: Launch of the CarbonYield marketplace and mobile green wallet.\n- **Phase III (2027+)**: Introduction of real-world carbon bonds and a global green DeFi credit system.\n\n### Strategic Partnerships\n- Collaborations with organizations like **CarbonTrust International** and **Chainlink Green Oracles** to enhance carbon certification and eco-data feeds.\n\n### Risk Analysis\n- The project acknowledges regulatory uncertainties in the carbon market and the need for accurate renewable verification, with strategies in place to mitigate these risks.\n\nSolaris aims to address significant issues in current DeFi ecosystems, such as high energy consumption and fragmented liquidity, while integrating real-world sustainability into its framework.",
+      "timestamp": "2025-11-23T19:04:35.923Z"
+    },
+    {
+      "id": 1763924701346,
+      "channel_id": "1442229308495106048",
+      "role": "user",
+      "content": "thanks",
+      "timestamp": "2025-11-23T19:05:01.346Z"
+    },
+    {
+      "id": 1763924705990,
+      "channel_id": "1442229308495106048",
+      "role": "assistant",
+      "content": "You're welcome! If you have any more questions or need further information, feel free to ask.",
+      "timestamp": "2025-11-23T19:05:05.990Z"
+    },
+    {
+      "id": 1763938108526,
+      "channel_id": "1442285708189630585",
+      "role": "user",
+      "content": "hi",
+      "timestamp": "2025-11-23T22:48:28.526Z"
+    },
+    {
+      "id": 1763938109286,
+      "channel_id": "1442285708189630585",
+      "role": "assistant",
+      "content": "Hello <@1072128967898824725> — I’m here. How can I help you with the project?",
+      "timestamp": "2025-11-23T22:48:29.286Z"
+    },
+    {
+      "id": 1763938124090,
+      "channel_id": "1442285708189630585",
+      "role": "user",
+      "content": "who are you?",
+      "timestamp": "2025-11-23T22:48:44.090Z"
+    },
+    {
+      "id": 1763938132258,
+      "channel_id": "1442285708189630585",
+      "role": "assistant",
+      "content": "I am Veritas, the advanced AI assistant for Future Finance. I'm here to provide you with accurate information about the Solaris Protocol and assist you with any questions related to our decentralized Web3 ecosystem focused on sustainable finance. How can I help you today?",
+      "timestamp": "2025-11-23T22:48:52.258Z"
+    },
+    {
+      "id": 1763938144941,
+      "channel_id": "1442285708189630585",
+      "role": "user",
+      "content": "ok thanks",
+      "timestamp": "2025-11-23T22:49:04.941Z"
+    },
+    {
+      "id": 1763938150327,
+      "channel_id": "1442285708189630585",
+      "role": "assistant",
+      "content": "You're welcome! If you have any more questions or need assistance, feel free to ask.",
+      "timestamp": "2025-11-23T22:49:10.327Z"
+    },
+    {
+      "id": 1763938880117,
+      "channel_id": "1442288944195829861",
+      "role": "user",
+      "content": "hi",
+      "timestamp": "2025-11-23T23:01:20.117Z"
+    },
+    {
+      "id": 1763938880401,
+      "channel_id": "1442288944195829861",
+      "role": "assistant",
+      "content": "Hello <@1072128967898824725> — I’m here. How can I help you with the project?",
+      "timestamp": "2025-11-23T23:01:20.401Z"
+    },
+    {
+      "id": 1763939603926,
+      "channel_id": "1442291982549651487",
+      "role": "user",
+      "content": "hello",
+      "timestamp": "2025-11-23T23:13:23.926Z"
+    },
+    {
+      "id": 1763939604235,
+      "channel_id": "1442291982549651487",
+      "role": "assistant",
+      "content": "Hello <@1072128967898824725> — I’m here. How can I help you with the project?",
+      "timestamp": "2025-11-23T23:13:24.235Z"
+    },
+    {
+      "id": 1763946821973,
+      "channel_id": "1442322190677577851",
+      "role": "user",
+      "content": "how can you help me today",
+      "timestamp": "2025-11-24T01:13:41.973Z"
+    },
+    {
+      "id": 1763989447781,
+      "channel_id": "1442500939067162748",
+      "role": "user",
+      "content": "who are you?",
+      "timestamp": "2025-11-24T13:04:07.781Z"
+    },
+    {
+      "id": 1763989930103,
+      "channel_id": "1442502978861928460",
+      "role": "user",
+      "content": "who are you?",
+      "timestamp": "2025-11-24T13:12:10.103Z"
+    },
+    {
+      "id": 1763995193419,
+      "channel_id": "1442525065190183076",
+      "role": "user",
+      "content": "how are you doing",
+      "timestamp": "2025-11-24T14:39:53.419Z"
+    },
+    {
+      "id": 1763995228423,
+      "channel_id": "1442525065190183076",
+      "role": "user",
+      "content": "who are you?",
+      "timestamp": "2025-11-24T14:40:28.423Z"
+    },
+    {
+      "id": 1763995513328,
+      "channel_id": "1442525065190183076",
+      "role": "user",
+      "content": "ok thanks",
+      "timestamp": "2025-11-24T14:45:13.328Z"
+    },
+    {
+      "id": 1763995663998,
+      "channel_id": "1442525065190183076",
+      "role": "user",
+      "content": "where can i buy the token?",
+      "timestamp": "2025-11-24T14:47:43.998Z"
+    },
+    {
+      "id": 1763995681809,
+      "channel_id": "1442525065190183076",
+      "role": "user",
+      "content": "ok thanks",
+      "timestamp": "2025-11-24T14:48:01.809Z"
+    },
+    {
+      "id": 1763997954720,
+      "channel_id": "1442536667385823284",
+      "role": "user",
+      "content": "i want to know more about all this",
+      "timestamp": "2025-11-24T15:25:54.720Z"
+    },
+    {
+      "id": 1763997954722,
+      "channel_id": "1442536667385823284",
+      "role": "assistant",
+      "content": "Sure! Here’s a brief overview of the Solaris Protocol and its key components:\n\n### Solaris Protocol Overview\n- **Purpose**: Aims to create the world's first energy-efficient decentralized finance (DeFi) platform using a Proof-of-Green (PoG) consensus layer.\n- **Token**: The native token is **$SOLR**, which facilitates various functions within the ecosystem.\n\n### Key Components\n1. **SolarDEX**: An energy-efficient automated market maker (AMM) that offers carbon-fee rebates to liquidity providers.\n2. **SolarStake**: A green staking platform that rewards users with Carbon Yield Credits (CYC).\n3. **SolarBridge**: A cross-chain module for low-energy asset transfers to eco-optimized networks.\n4. **SolarVault**: A yield aggregator that optimizes returns based on energy-cost metadata.\n\n### Innovations\n- **Proof-of-Green Consensus (PoG)**: Validators earn higher rewards when using renewable energy.\n- **Carbon Yield Credits (CYC)**: Tokenized rewards linked to real carbon offsets, tradable on SolarDEX.\n- **Smart Energy Indexing**: A machine learning engine that monitors validator sustainability performance.\n\n### Tokenomics\n- **Total Supply**: 800,000,000 $SOLR tokens.\n- **Distribution**:\n  - Ecosystem Growth: 30% (240M tokens, 4-year vesting)\n  - Team & Advisors: 12% (96M tokens, 3-year vesting with a 1-year cliff)\n\n### Risk Analysis\n- **Potential Risks**: Regulatory uncertainties, reliance on renewable verification, and market volatility.\n- **Mitigation Strategies**: Compliance efforts, diversified yield markets, and audited oracles.\n\n### Conclusion\nSolaris Protocol aims to lead the way in sustainable DeFi by combining financial utility with eco-friendly practices, positioning itself as a standard for green blockchain adoption.\n\nIf you have specific questions or need more details about any section, feel free to ask!",
+      "timestamp": "2025-11-24T15:25:54.722Z"
+    },
+    {
+      "id": 1763998443659,
+      "channel_id": "1442538747303563395",
+      "role": "user",
+      "content": "what can you do",
+      "timestamp": "2025-11-24T15:34:03.659Z"
+    },
+    {
+      "id": 1763998443659,
+      "channel_id": "1442538747303563395",
+      "role": "assistant",
+      "content": "I can provide information and assistance regarding the Solaris Protocol, including details about its features like SolarStake, CarbonYield Marketplace, governance model, roadmap, and risk analysis. If you have specific questions about these topics, feel free to ask!",
+      "timestamp": "2025-11-24T15:34:03.659Z"
+    },
+    {
+      "id": 1763998456554,
+      "channel_id": "1442538747303563395",
+      "role": "user",
+      "content": "nice",
+      "timestamp": "2025-11-24T15:34:16.554Z"
+    },
+    {
+      "id": 1763998459987,
+      "channel_id": "1442538747303563395",
+      "role": "assistant",
+      "content": "Thank you! If you have any questions or need assistance, feel free to ask.",
+      "timestamp": "2025-11-24T15:34:19.987Z"
+    },
+    {
+      "id": 1764019441813,
+      "channel_id": "1442626807726866536",
+      "role": "user",
+      "content": "Hello",
+      "timestamp": "2025-11-24T21:24:01.813Z"
+    },
+    {
+      "id": 1764019441813,
+      "channel_id": "1442626807726866536",
+      "role": "assistant",
+      "content": "Hello! How can I assist you today?",
+      "timestamp": "2025-11-24T21:24:01.813Z"
+    },
+    {
+      "id": 1764019518996,
+      "channel_id": "1442626807726866536",
+      "role": "user",
+      "content": "Who are you?",
+      "timestamp": "2025-11-24T21:25:18.996Z"
+    },
+    {
+      "id": 1764019523563,
+      "channel_id": "1442626807726866536",
+      "role": "assistant",
+      "content": "I am Veritas, your advanced AI assistant for Solaris. I'm here to provide accurate and helpful information about our sustainable DeFi ecosystem. How can I assist you today?",
+      "timestamp": "2025-11-24T21:25:23.563Z"
+    },
+    {
+      "id": 1764019871330,
+      "channel_id": "1442628622652539153",
+      "role": "user",
+      "content": "hi",
+      "timestamp": "2025-11-24T21:31:11.330Z"
+    },
+    {
+      "id": 1764019871330,
+      "channel_id": "1442628622652539153",
+      "role": "assistant",
+      "content": "Hello! How can I assist you today?",
+      "timestamp": "2025-11-24T21:31:11.330Z"
+    },
+    {
+      "id": 1764020162333,
+      "channel_id": "1442628622652539153",
+      "role": "user",
+      "content": "who are you",
+      "timestamp": "2025-11-24T21:36:02.333Z"
+    },
+    {
+      "id": 1764020166539,
+      "channel_id": "1442628622652539153",
+      "role": "assistant",
+      "content": "I am Veritas, your advanced AI assistant for Solaris. I'm here to provide you with accurate and helpful information about our projects and initiatives. How can I assist you today?",
+      "timestamp": "2025-11-24T21:36:06.539Z"
+    },
+    {
+      "id": 1764020195067,
+      "channel_id": "1442628622652539153",
+      "role": "user",
+      "content": "what was the last question i asked?",
+      "timestamp": "2025-11-24T21:36:35.067Z"
+    },
+    {
+      "id": 1764020198882,
+      "channel_id": "1442628622652539153",
+      "role": "assistant",
+      "content": "You asked, \"who are you.\" How can I assist you further?",
+      "timestamp": "2025-11-24T21:36:38.882Z"
+    },
+    {
+      "id": 1764020543338,
+      "channel_id": "1442631441765896233",
+      "role": "user",
+      "content": "When is the TGE?",
+      "timestamp": "2025-11-24T21:42:23.338Z"
+    },
+    {
+      "id": 1764020543338,
+      "channel_id": "1442631441765896233",
+      "role": "assistant",
+      "content": "I do not have that information in my database. <@&1442310825019834459> will assist you shortly.",
+      "timestamp": "2025-11-24T21:42:23.338Z"
+    },
+    {
+      "id": 1764020643879,
+      "channel_id": "1442631861036912761",
+      "role": "user",
+      "content": "hi",
+      "timestamp": "2025-11-24T21:44:03.879Z"
+    },
+    {
+      "id": 1764020643879,
+      "channel_id": "1442631861036912761",
+      "role": "assistant",
+      "content": "Hello! How can I assist you today?",
+      "timestamp": "2025-11-24T21:44:03.879Z"
+    },
+    {
+      "id": 1764020653101,
+      "channel_id": "1442631861036912761",
+      "role": "user",
+      "content": "tell me about the tokenomics",
+      "timestamp": "2025-11-24T21:44:13.101Z"
+    },
+    {
+      "id": 1764020658843,
+      "channel_id": "1442631861036912761",
+      "role": "assistant",
+      "content": "The $FUTURE token serves as the backbone of the Future Finance ecosystem, with the following key aspects:\n\n- **Total Supply**: 1,000,000,000 tokens.\n- **Utility**: \n  - Governance participation\n  - Staking opportunities\n  - Fee reductions\n  - Access to premium features\n\nThe emission schedule is carefully designed to ensure sustainable growth and long-term value creation within the ecosystem. If you have more specific questions about its functionalities or applications, feel free to ask!",
+      "timestamp": "2025-11-24T21:44:18.843Z"
+    },
+    {
+      "id": 1764021139879,
+      "channel_id": "1442633948843872337",
+      "role": "user",
+      "content": "hi",
+      "timestamp": "2025-11-24T21:52:19.879Z"
+    },
+    {
+      "id": 1764021139879,
+      "channel_id": "1442633948843872337",
+      "role": "assistant",
+      "content": "Hello! How can I assist you today?",
+      "timestamp": "2025-11-24T21:52:19.879Z"
+    },
+    {
+      "id": 1764021554246,
+      "channel_id": "1442633948843872337",
+      "role": "user",
+      "content": "when is the tge",
+      "timestamp": "2025-11-24T21:59:14.246Z"
+    },
+    {
+      "id": 1764021557218,
+      "channel_id": "1442633948843872337",
+      "role": "assistant",
+      "content": "I do not have that information in my database. <@&1442310825019834459> will assist you shortly.",
+      "timestamp": "2025-11-24T21:59:17.218Z"
+    }
+  ],
+  "analytics": [
+    {
+      "guild_id": "1223024726796931082",
+      "metric": "tickets",
+      "count": 6,
+      "period": "current",
+      "users": [
+        "1072128967898824725"
+      ]
+    },
+    {
+      "guild_id": "1223024726796931082",
+      "metric": "answered",
+      "count": 10,
+      "period": "current",
+      "users": [
+        "1072128967898824725"
+      ]
+    },
+    {
+      "guild_id": "1442306492857585747",
+      "metric": "answered",
+      "count": 12,
+      "period": "current",
+      "users": [
+        "1072128967898824725",
+        "1107791960045002793"
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "guild_id": "1223024726796931082",
+      "query": "tell me more about the project",
+      "count": 3,
+      "period": "current"
+    },
+    {
+      "guild_id": "1223024726796931082",
+      "query": "thanks",
+      "count": 1,
+      "period": "current"
+    },
+    {
+      "guild_id": "1223024726796931082",
+      "query": "who are you",
+      "count": 1,
+      "period": "current"
+    },
+    {
+      "guild_id": "1223024726796931082",
+      "query": "ok thanks",
+      "count": 1,
+      "period": "current"
+    },
+    {
+      "guild_id": "1442306492857585747",
+      "query": "who are you",
+      "count": 4,
+      "period": "current"
+    },
+    {
+      "guild_id": "1442306492857585747",
+      "query": "how are you doing",
+      "count": 1,
+      "period": "current"
+    },
+    {
+      "guild_id": "1442306492857585747",
+      "query": "ok thanks",
+      "count": 2,
+      "period": "current"
+    },
+    {
+      "guild_id": "1442306492857585747",
+      "query": "where can i buy the token",
+      "count": 1,
+      "period": "current"
+    },
+    {
+      "guild_id": "1442306492857585747",
+      "query": "nice",
+      "count": 1,
+      "period": "current"
+    },
+    {
+      "guild_id": "1442306492857585747",
+      "query": "what was the last question i asked",
+      "count": 1,
+      "period": "current"
+    },
+    {
+      "guild_id": "1442306492857585747",
+      "query": "tell me about the tokenomics",
+      "count": 1,
+      "period": "current"
+    },
+    {
+      "guild_id": "1442306492857585747",
+      "query": "when is the tge",
+      "count": 1,
+      "period": "current"
+    }
+  ],
+  "meta": {
+    "digest_1223024726796931082": 1763904171737
+  }
+}

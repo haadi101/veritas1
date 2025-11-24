@@ -3,4 +3,10 @@ node_modules/
 credentials.json 
 data/usage.json 
 data/workspaces.json 
-data/rules.json 
+data/rules.json
+data/bot_db.sqlite
+data/bot_db.sqlite-shm
+data/bot_db.sqlite-wal
+data/transcripts/
+data/archives/
+data/knowledge_bases/ 

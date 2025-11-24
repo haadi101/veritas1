@@ -13,10 +13,13 @@
   "dependencies": {
     "@langchain/community": "^1.0.2",
     "@langchain/openai": "^0.2.6",
+    "@langchain/textsplitters": "^1.0.0",
+    "better-sqlite3": "^11.10.0",
     "discord.js": "^14.22.1",
     "dotenv": "^16.4.5",
     "faiss-node": "^0.5.1",
     "googleapis": "^164.1.0",
+    "langchain": "^1.0.6",
     "openai": "^4.104.0"
   }
 }
