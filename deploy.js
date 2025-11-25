@@ -396,7 +396,14 @@ async function startBot(token, clientId, isMaster = false) {
           { id: fetchedMember.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages] },
           { id: bot.user.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages] },
         ];
-        if (cfg.modRoleId) perms.push({ id: cfg.modRoleId, allow: [PermissionsBitField.Flags.ViewChannel] });
+
+        // Validate and fetch mod role if it exists
+        if (cfg.modRoleId) {
+          const modRole = await guild.roles.fetch(cfg.modRoleId).catch(() => null);
+          if (modRole) {
+            perms.push({ id: modRole.id, allow: [PermissionsBitField.Flags.ViewChannel] });
+          }
+        }
 
         const ticket = await guild.channels.create({ name: channelName, type: 0, permissionOverwrites: perms });
         const row = new ActionRowBuilder().addComponents(
