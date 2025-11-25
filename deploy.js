@@ -388,9 +388,12 @@ async function startBot(token, clientId, isMaster = false) {
           return;
         }
 
+        // Fetch member to ensure it's cached
+        const fetchedMember = await guild.members.fetch(member.id);
+
         const perms = [
           { id: guild.roles.everyone.id, deny: [PermissionsBitField.Flags.ViewChannel] },
-          { id: member.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages] },
+          { id: fetchedMember.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages] },
           { id: bot.user.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages] },
         ];
         if (cfg.modRoleId) perms.push({ id: cfg.modRoleId, allow: [PermissionsBitField.Flags.ViewChannel] });
