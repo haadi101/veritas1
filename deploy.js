@@ -154,6 +154,8 @@ async function refreshCommands(token, clientId, isMaster = false) {
       commandsToRegister = commands.filter(cmd => !ownerCommands.includes(cmd.name));
     }
 
+    console.log(`🔄 Registering ${commandsToRegister.length} commands for ${clientId} (Master: ${isMaster})...`);
+
     await rest.put(Routes.applicationCommands(clientId), { body: commandsToRegister });
     console.log(`✅ Commands registered for ${clientId} (Master: ${isMaster})`);
   } catch (error) {
