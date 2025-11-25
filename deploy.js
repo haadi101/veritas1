@@ -118,6 +118,15 @@ const commands = [
     .addStringOption(o => o.setName("unanswered_sheet").setDescription("Unanswered Sheet ID")),
   new SlashCommandBuilder().setName("remove-bot").setDescription("Remove a client bot (Owner Only)")
     .addStringOption(o => o.setName("server_id").setDescription("Server ID to remove").setRequired(true)),
+  new SlashCommandBuilder().setName("reset-usage").setDescription("Reset monthly usage for a client (Owner Only)")
+    .addStringOption(o => o.setName("server_id").setDescription("Server ID").setRequired(true)),
+  new SlashCommandBuilder().setName("check-client-usage").setDescription("Check usage for a specific client (Owner Only)")
+    .addStringOption(o => o.setName("server_id").setDescription("Server ID").setRequired(true)),
+  new SlashCommandBuilder().setName("suspend-client").setDescription("Suspend a client server (Owner Only)")
+    .addStringOption(o => o.setName("server_id").setDescription("Server ID").setRequired(true))
+    .addStringOption(o => o.setName("reason").setDescription("Reason for suspension")),
+  new SlashCommandBuilder().setName("resume-client").setDescription("Resume a suspended client (Owner Only)")
+    .addStringOption(o => o.setName("server_id").setDescription("Server ID").setRequired(true)),
   new SlashCommandBuilder().setName("toggle-logging").setDescription("Enable/disable Google Sheets logging (Admin)")
     .addBooleanOption(o => o.setName("enabled").setDescription("true/false").setRequired(true)),
   new SlashCommandBuilder().setName("report").setDescription("Send analytics digest to mod-log (Admin/Mod)"),
@@ -141,7 +150,7 @@ async function refreshCommands(token, clientId, isMaster = false) {
     let commandsToRegister = commands;
     if (!isMaster) {
       // Filter out owner-only commands for client bots
-      const ownerCommands = ["list-clients", "config-client", "add-bot", "remove-bot", "set-limit"];
+      const ownerCommands = ["list-clients", "config-client", "add-bot", "remove-bot", "set-limit", "reset-usage", "check-client-usage", "suspend-client", "resume-client"];
       commandsToRegister = commands.filter(cmd => !ownerCommands.includes(cmd.name));
     }
 
@@ -179,6 +188,16 @@ async function startBot(token, clientId, isMaster = false) {
       const guild = msg.guild; if (!guild) return;
 
       const cfg = getConfig(guild.id);
+
+      // Check if client is suspended
+      const ws = workspaces[guild.id];
+      if (ws && ws.suspended) {
+        if (isTicketChannel(msg.channel) || msg.channel.id === cfg.supportChannelId) {
+          await msg.channel.send("🔴 **Service Suspended.** Please contact support to resume service.");
+        }
+        return;
+      }
+
       const used = getUsage(guild.id);
       if (used >= cfg.monthlyLimit) {
         if (isTicketChannel(msg.channel) || msg.channel.id === cfg.supportChannelId) {
@@ -406,7 +425,7 @@ async function startBot(token, clientId, isMaster = false) {
       if (interaction.isChatInputCommand()) {
         const { commandName } = interaction;
 
-        if (["list-clients", "config-client", "add-bot", "remove-bot", "set-limit"].includes(commandName)) {
+        if (["list-clients", "config-client", "add-bot", "remove-bot", "set-limit", "reset-usage", "check-client-usage", "suspend-client", "resume-client"].includes(commandName)) {
           if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
 
           if (commandName === "list-clients") {
@@ -515,6 +534,80 @@ async function startBot(token, clientId, isMaster = false) {
             writeJSON(WORKSPACES_FILE, workspaces);
 
             await interaction.reply({ content: `✅ Removed bot for server ${guildId}. The bot has been stopped and removed from configuration.`, flags: MessageFlags.Ephemeral });
+          }
+
+          if (commandName === "reset-usage") {
+            const guildId = interaction.options.getString("server_id", true);
+
+            if (!workspaces[guildId]) {
+              return interaction.reply({ content: `⛔ No client found for server ID: ${guildId}`, flags: MessageFlags.Ephemeral });
+            }
+
+            // Reset usage for the current month
+            const m = currentMonth();
+            usage[guildId] = { month: m, count: 0 };
+            writeJSON(USAGE_FILE, usage);
+
+            await interaction.reply({ content: `✅ Usage reset for server ${guildId}. Monthly counter set to 0.`, flags: MessageFlags.Ephemeral });
+          }
+
+          if (commandName === "check-client-usage") {
+            const guildId = interaction.options.getString("server_id", true);
+
+            if (!workspaces[guildId]) {
+              return interaction.reply({ content: `⛔ No client found for server ID: ${guildId}`, flags: MessageFlags.Ephemeral });
+            }
+
+            const ws = workspaces[guildId];
+            const used = getUsage(guildId);
+            const limit = ws.monthlyLimit ?? PROJECT_CONFIG.limits.monthly;
+            const percentage = Math.round((used / limit) * 100);
+            const status = ws.suspended ? "🔴 SUSPENDED" : "🟢 Active";
+
+            const embed = new EmbedBuilder()
+              .setTitle(`📊 Client Usage Report`)
+              .setDescription(`Server ID: \`${guildId}\``)
+              .setColor(ws.suspended ? 0xFF0000 : 0x00FF00)
+              .addFields(
+                { name: "Status", value: status, inline: true },
+                { name: "Usage", value: `${used} / ${limit}`, inline: true },
+                { name: "Percentage", value: `${percentage}%`, inline: true },
+                { name: "Month", value: currentMonth(), inline: true }
+              )
+              .setTimestamp();
+
+            await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+          }
+
+          if (commandName === "suspend-client") {
+            const guildId = interaction.options.getString("server_id", true);
+            const reason = interaction.options.getString("reason") || "Payment overdue";
+
+            if (!workspaces[guildId]) {
+              return interaction.reply({ content: `⛔ No client found for server ID: ${guildId}`, flags: MessageFlags.Ephemeral });
+            }
+
+            workspaces[guildId].suspended = true;
+            workspaces[guildId].suspensionReason = reason;
+            workspaces[guildId].suspendedAt = new Date().toISOString();
+            writeJSON(WORKSPACES_FILE, workspaces);
+
+            await interaction.reply({ content: `🔴 Suspended server ${guildId}.\nReason: ${reason}\n\nThe bot will stop responding to new tickets.`, flags: MessageFlags.Ephemeral });
+          }
+
+          if (commandName === "resume-client") {
+            const guildId = interaction.options.getString("server_id", true);
+
+            if (!workspaces[guildId]) {
+              return interaction.reply({ content: `⛔ No client found for server ID: ${guildId}`, flags: MessageFlags.Ephemeral });
+            }
+
+            workspaces[guildId].suspended = false;
+            delete workspaces[guildId].suspensionReason;
+            delete workspaces[guildId].suspendedAt;
+            writeJSON(WORKSPACES_FILE, workspaces);
+
+            await interaction.reply({ content: `✅ Resumed server ${guildId}. The bot is now active again.`, flags: MessageFlags.Ephemeral });
           }
           return;
         }
