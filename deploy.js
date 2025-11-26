@@ -279,6 +279,16 @@ async function startBot(token, clientId, isMaster = false) {
 
       const cfg = getConfig(guild.id);
 
+      // 🛡️ WHITELIST PROTECTION
+      // If server is not in workspaces.json (and not the master server), ignore it
+      // This prevents unauthorized usage if invite link is leaked
+      const ws = workspaces[guild.id];
+      if (!ws && guild.id !== process.env.MASTER_GUILD_ID) {
+        // Optional: Leave the server automatically
+        // await guild.leave();
+        return;
+      }
+
       // Check if client is suspended
       const ws = workspaces[guild.id];
       if (ws && ws.suspended) {
@@ -372,6 +382,16 @@ async function startBot(token, clientId, isMaster = false) {
   bot.on(Events.InteractionCreate, async (interaction) => {
     try {
       const cfg = getConfig(interaction.guildId);
+
+      // 🛡️ WHITELIST PROTECTION
+      const ws = workspaces[interaction.guildId];
+      if (!ws && interaction.guildId !== process.env.MASTER_GUILD_ID) {
+        // Allow owner-only commands (like /config-client) to work so you can add the server!
+        const isOwnerCommand = ["config-client", "add-bot", "list-clients"].includes(interaction.commandName);
+        if (!isOwnerCommand) {
+          return interaction.reply({ content: "⛔ This server is not authorized to use Veritas. Please contact support.", flags: MessageFlags.Ephemeral });
+        }
+      }
 
       if (interaction.isButton()) {
         if (interaction.customId === "create_ticket_start") {
