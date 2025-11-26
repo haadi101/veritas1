@@ -290,7 +290,7 @@ async function startBot(token, clientId, isMaster = false) {
       }
 
       // Check if client is suspended
-      const ws = workspaces[guild.id];
+      // ws is already declared above
       if (ws && ws.suspended) {
         if (isTicketChannel(msg.channel) || msg.channel.id === cfg.supportChannelId) {
           await msg.channel.send("🔴 **Service Suspended.** Please contact support to resume service.");
