@@ -280,22 +280,26 @@ async function startBot(token, clientId, isMaster = false) {
       const cfg = getConfig(guild.id);
 
       // 🛡️ WHITELIST PROTECTION
-      // If server is not in workspaces.json (and not the master server), ignore it
-      // This prevents unauthorized usage if invite link is leaked
-      const ws = workspaces[guild.id];
-      if (!ws && guild.id !== process.env.MASTER_GUILD_ID) {
-        // Optional: Leave the server automatically
-        // await guild.leave();
-        return;
-      }
+      // Master server always has full access
+      const isMasterServer = guild.id === process.env.MASTER_GUILD_ID;
 
-      // Check if client is suspended
-      // ws is already declared above
-      if (ws && ws.suspended) {
-        if (isTicketChannel(msg.channel) || msg.channel.id === cfg.supportChannelId) {
-          await msg.channel.send("🔴 **Service Suspended.** Please contact support to resume service.");
+      if (!isMasterServer) {
+        // If server is not in workspaces.json, ignore it
+        // This prevents unauthorized usage if invite link is leaked
+        const ws = workspaces[guild.id];
+        if (!ws) {
+          // Optional: Leave the server automatically
+          // await guild.leave();
+          return;
         }
-        return;
+
+        // Check if client is suspended
+        if (ws.suspended) {
+          if (isTicketChannel(msg.channel) || msg.channel.id === cfg.supportChannelId) {
+            await msg.channel.send("🔴 **Service Suspended.** Please contact support to resume service.");
+          }
+          return;
+        }
       }
 
       const used = getUsage(guild.id);
@@ -384,12 +388,17 @@ async function startBot(token, clientId, isMaster = false) {
       const cfg = getConfig(interaction.guildId);
 
       // 🛡️ WHITELIST PROTECTION
-      const ws = workspaces[interaction.guildId];
-      if (!ws && interaction.guildId !== process.env.MASTER_GUILD_ID) {
-        // Allow owner-only commands (like /config-client) to work so you can add the server!
-        const isOwnerCommand = ["config-client", "add-bot", "list-clients"].includes(interaction.commandName);
-        if (!isOwnerCommand) {
-          return interaction.reply({ content: "⛔ This server is not authorized to use Veritas. Please contact support.", flags: MessageFlags.Ephemeral });
+      // Master server always has full access
+      const isMasterServer = interaction.guildId === process.env.MASTER_GUILD_ID;
+
+      if (!isMasterServer) {
+        const ws = workspaces[interaction.guildId];
+        if (!ws) {
+          // Allow owner-only commands (like /config-client) to work so you can add the server!
+          const isOwnerCommand = ["config-client", "add-bot", "list-clients"].includes(interaction.commandName);
+          if (!isOwnerCommand) {
+            return interaction.reply({ content: "⛔ This server is not authorized to use Veritas. Please contact support.", flags: MessageFlags.Ephemeral });
+          }
         }
       }
 
