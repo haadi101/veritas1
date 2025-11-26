@@ -117,25 +117,30 @@ setInterval(() => {
 
 
 /* ---------------------------- CONFIG HELPERS ---------------------------- */
-const workspaces = readJSON(WORKSPACES_FILE, {});
+let workspaces = readJSON(WORKSPACES_FILE, {});
+let rules = readJSON(RULES_FILE, { default: [] });
+let projectConfig = readJSON("./config.json", PROJECT_CONFIG);
+
+// Maintenance State
+let maintenanceMode = false;
+let maintenanceMessage = "⚠️ We are performing a brief system upgrade. Please try again in a few minutes.";
 
 function getConfig(guildId) {
   const ws = workspaces[guildId] || {};
   return {
-    supportChannelId: ws.supportChannelId || PROJECT_CONFIG.discord.supportChannelId,
-    modRoleId: ws.modRoleId || PROJECT_CONFIG.discord.modRoleId,
-    logChannelId: ws.logChannelId || PROJECT_CONFIG.discord.logChannelId,
-    answeredSheetId: ws.answeredSheetId || PROJECT_CONFIG.sheets.answeredId,
-    unansweredSheetId: ws.unansweredSheetId || PROJECT_CONFIG.sheets.unansweredId,
-    monthlyLimit: ws.monthlyLimit ?? PROJECT_CONFIG.limits.monthly,
-    loggingEnabled: ws.loggingEnabled ?? PROJECT_CONFIG.limits.loggingEnabled,
-    systemPrompt: ws.systemPrompt || PROJECT_CONFIG.ai.systemPrompt,
+    supportChannelId: ws.supportChannelId || projectConfig.discord.supportChannelId,
+    modRoleId: ws.modRoleId || projectConfig.discord.modRoleId,
+    logChannelId: ws.logChannelId || projectConfig.discord.logChannelId,
+    answeredSheetId: ws.answeredSheetId || projectConfig.sheets.answeredId,
+    unansweredSheetId: ws.unansweredSheetId || projectConfig.sheets.unansweredId,
+    monthlyLimit: ws.monthlyLimit ?? projectConfig.limits.monthly,
+    loggingEnabled: ws.loggingEnabled ?? projectConfig.limits.loggingEnabled,
+    systemPrompt: ws.systemPrompt || projectConfig.ai.systemPrompt,
     projectName: ws.projectName || "Solaris Protocol",
     botDescription: ws.botDescription || "the advanced AI assistant",
   };
 }
 
-const rules = readJSON(RULES_FILE, { default: [] });
 function applyRules(content, cfg) {
   const text = (content || "").toLowerCase();
   const list = rules[cfg.supportChannelId] || rules.default || [];
@@ -215,6 +220,10 @@ const commands = [
   new SlashCommandBuilder().setName("upload-knowledge").setDescription("Upload a document to the knowledge base (Admin Only)")
     .addAttachmentOption(o => o.setName("file").setDescription("The .txt file to upload").setRequired(true))
     .addStringOption(o => o.setName("server_id").setDescription("Target Server ID (Owner Only)").setRequired(false)),
+  new SlashCommandBuilder().setName("maintenance").setDescription("Enable/disable maintenance mode (Owner Only)")
+    .addBooleanOption(o => o.setName("enabled").setDescription("Enable maintenance mode").setRequired(true))
+    .addStringOption(o => o.setName("message").setDescription("Custom maintenance message")),
+  new SlashCommandBuilder().setName("reload").setDescription("Reload all configuration files (Owner Only)"),
 ];
 
 async function refreshCommands(token, clientId, isMaster = false) {
@@ -224,7 +233,7 @@ async function refreshCommands(token, clientId, isMaster = false) {
     let commandsToRegister = commands;
     if (!isMaster) {
       // Filter out owner-only commands for client bots
-      const ownerCommands = ["list-clients", "config-client", "add-bot", "remove-bot", "set-limit", "reset-usage", "check-client-usage", "suspend-client", "resume-client"];
+      const ownerCommands = ["list-clients", "config-client", "add-bot", "remove-bot", "set-limit", "reset-usage", "check-client-usage", "suspend-client", "resume-client", "maintenance", "reload"];
       commandsToRegister = commands.filter(cmd => !ownerCommands.includes(cmd.name));
     }
 
@@ -410,6 +419,10 @@ async function startBot(token, clientId, isMaster = false) {
           }
           cooldowns.set(cooldownKey, Date.now());
 
+          if (maintenanceMode) {
+            return interaction.reply({ content: maintenanceMessage, flags: MessageFlags.Ephemeral });
+          }
+
           const modal = new ModalBuilder().setCustomId('ticket_modal').setTitle('Open Support Ticket');
           const input = new TextInputBuilder().setCustomId('ticket_issue').setLabel("Issue").setStyle(TextInputStyle.Paragraph).setRequired(true);
           modal.addComponents(new ActionRowBuilder().addComponents(input));
@@ -557,7 +570,7 @@ async function startBot(token, clientId, isMaster = false) {
       if (interaction.isChatInputCommand()) {
         const { commandName } = interaction;
 
-        if (["list-clients", "config-client", "add-bot", "remove-bot", "set-limit", "reset-usage", "check-client-usage", "suspend-client", "resume-client"].includes(commandName)) {
+        if (["list-clients", "config-client", "add-bot", "remove-bot", "set-limit", "reset-usage", "check-client-usage", "suspend-client", "resume-client", "maintenance", "reload"].includes(commandName)) {
           if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
 
           if (commandName === "list-clients") {
@@ -570,7 +583,7 @@ async function startBot(token, clientId, isMaster = false) {
             } else {
               for (const [gid, ws] of Object.entries(workspaces)) {
                 const usage = getUsage(gid);
-                const limit = ws.monthlyLimit ?? PROJECT_CONFIG.limits.monthly;
+                const limit = ws.monthlyLimit ?? projectConfig.limits.monthly;
                 const percentage = Math.round((usage / limit) * 100);
 
                 // Try to get the guild and bot info
@@ -733,7 +746,7 @@ async function startBot(token, clientId, isMaster = false) {
 
             const ws = workspaces[guildId];
             const used = getUsage(guildId);
-            const limit = ws.monthlyLimit ?? PROJECT_CONFIG.limits.monthly;
+            const limit = ws.monthlyLimit ?? projectConfig.limits.monthly;
             const percentage = Math.round((used / limit) * 100);
             const status = ws.suspended ? "🔴 SUSPENDED" : "🟢 Active";
 
@@ -781,6 +794,29 @@ async function startBot(token, clientId, isMaster = false) {
             writeJSON(WORKSPACES_FILE, workspaces);
 
             await interaction.reply({ content: `✅ Resumed server ${guildId}. The bot is now active again.`, flags: MessageFlags.Ephemeral });
+          }
+
+          if (commandName === "maintenance") {
+            const enabled = interaction.options.getBoolean("enabled", true);
+            const msg = interaction.options.getString("message");
+
+            maintenanceMode = enabled;
+            if (msg) maintenanceMessage = msg;
+
+            const status = enabled ? "🔴 ENABLED" : "🟢 DISABLED";
+            await interaction.reply({ content: `🛠️ **Maintenance Mode ${status}**\n\nMessage: "${maintenanceMessage}"`, flags: MessageFlags.Ephemeral });
+          }
+
+          if (commandName === "reload") {
+            try {
+              workspaces = readJSON(WORKSPACES_FILE, {});
+              rules = readJSON(RULES_FILE, { default: [] });
+              projectConfig = readJSON("./config.json", PROJECT_CONFIG);
+
+              await interaction.reply({ content: "✅ **Configuration Reloaded!**\n\n- `workspaces.json`\n- `rules.json`\n- `config.json`", flags: MessageFlags.Ephemeral });
+            } catch (error) {
+              await interaction.reply({ content: `❌ **Reload Failed:** ${error.message}`, flags: MessageFlags.Ephemeral });
+            }
           }
           return;
         }
