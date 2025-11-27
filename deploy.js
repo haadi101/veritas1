@@ -121,6 +121,28 @@ let workspaces = readJSON(WORKSPACES_FILE, {});
 let rules = readJSON(RULES_FILE, { default: [] });
 let projectConfig = readJSON("./config.json", PROJECT_CONFIG);
 
+// --- SHARDING LOGIC ---
+if (process.env.IS_SHARDED === 'true' && process.env.SHARD_CLIENTS) {
+  try {
+    const shardClients = JSON.parse(process.env.SHARD_CLIENTS);
+    const shardedWorkspaces = {};
+
+    // Filter workspaces to only include assigned clients
+    for (const gid of shardClients) {
+      if (workspaces[gid]) {
+        shardedWorkspaces[gid] = workspaces[gid];
+      }
+    }
+
+    // Replace global workspaces with filtered list
+    workspaces = shardedWorkspaces;
+    console.log(`[Worker ${process.env.SHARD_ID}] 📂 Loaded ${Object.keys(workspaces).length} assigned workspaces.`);
+  } catch (err) {
+    console.error(`[Worker ${process.env.SHARD_ID}] 🔴 Failed to parse SHARD_CLIENTS:`, err);
+  }
+}
+// ----------------------
+
 // Maintenance State
 let maintenanceMode = false;
 let maintenanceMessage = "⚠️ We are performing a brief system upgrade. Please try again in a few minutes.";
@@ -1091,26 +1113,47 @@ async function startBot(token, clientId, isMaster = false) {
 (async () => {
   console.log("🚀 Starting Multi-Bot System...");
 
-  // Start transcript archiver
-  startArchiver();
+  // Check for Sharding Mode
+  const isSharded = process.env.IS_SHARDED === 'true';
+  const shardId = process.env.SHARD_ID || '0';
+  const shardClients = process.env.SHARD_CLIENTS ? JSON.parse(process.env.SHARD_CLIENTS) : null;
+
+  if (isSharded) {
+    console.log(`🔹 Running in SHARDED mode (Shard ${shardId})`);
+    console.log(`   - Assigned Clients: ${shardClients ? shardClients.length : 0}`);
+  }
+
+  // Start transcript archiver (Only on Shard 0 or non-sharded)
+  if (!isSharded || shardId === '0') {
+    startArchiver();
+  }
 
   // Memory monitoring for Render logs
   setInterval(() => {
     const used = process.memoryUsage();
     const heapMB = Math.round(used.heapUsed / 1024 / 1024);
     const totalMB = Math.round(used.heapTotal / 1024 / 1024);
-    console.log(`📊 Memory: ${heapMB}MB / ${totalMB}MB heap | RSS: ${Math.round(used.rss / 1024 / 1024)}MB`);
+    console.log(`📊 [Shard ${shardId}] Memory: ${heapMB}MB / ${totalMB}MB heap | RSS: ${Math.round(used.rss / 1024 / 1024)}MB`);
   }, 60000); // Log every minute
 
-  if (process.env.DISCORD_TOKEN) {
-    await startBot(process.env.DISCORD_TOKEN, process.env.CLIENT_ID, true);
-  } else {
-    console.error("❌ Missing DISCORD_TOKEN");
+  // Start Master Bot (Only on Shard 0 or non-sharded)
+  if (!isSharded || shardId === '0') {
+    if (process.env.DISCORD_TOKEN) {
+      await startBot(process.env.DISCORD_TOKEN, process.env.CLIENT_ID, true);
+    } else {
+      console.error("❌ Missing DISCORD_TOKEN");
+    }
   }
 
+  // Start Client Bots
   for (const [guildId, ws] of Object.entries(workspaces)) {
+    // If sharded, only start assigned clients
+    if (isSharded && shardClients && !shardClients.includes(guildId)) {
+      continue;
+    }
+
     if (ws.token && ws.clientId) {
-      console.log(`🚀 Starting Client Bot for Guild ${guildId}...`);
+      console.log(`🚀 [Shard ${shardId}] Starting Client Bot for Guild ${guildId}...`);
       await startBot(ws.token, ws.clientId);
     }
   }
