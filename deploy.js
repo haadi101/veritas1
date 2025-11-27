@@ -381,11 +381,28 @@ async function startBot(token, clientId, isMaster = false) {
   async function logToSheets(spreadsheetId, values) {
     if (!sheets) return;
     try {
+      // Step 1: Insert a blank row at position 2 (right after header)
+      await sheets.spreadsheets.batchUpdate({
+        spreadsheetId,
+        requestBody: {
+          requests: [{
+            insertDimension: {
+              range: {
+                sheetId: 0,
+                dimension: "ROWS",
+                startIndex: 1,
+                endIndex: 2
+              }
+            }
+          }]
+        }
+      });
+
+      // Step 2: Write data to the newly inserted row
       await sheets.spreadsheets.values.update({
         spreadsheetId,
         range: "Sheet1!A2:F2",
         valueInputOption: "USER_ENTERED",
-        insertDataOption: "INSERT_ROWS",
         requestBody: { values: [values] },
       });
     } catch (err) {
