@@ -381,10 +381,11 @@ async function startBot(token, clientId, isMaster = false) {
   async function logToSheets(spreadsheetId, values) {
     if (!sheets) return;
     try {
-      await sheets.spreadsheets.values.append({
+      await sheets.spreadsheets.values.update({
         spreadsheetId,
-        range: "Sheet1!A:F",
+        range: "Sheet1!A2:F2",
         valueInputOption: "USER_ENTERED",
+        insertDataOption: "INSERT_ROWS",
         requestBody: { values: [values] },
       });
     } catch (err) {
