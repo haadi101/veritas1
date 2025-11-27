@@ -465,7 +465,11 @@ async function startBot(token, clientId, isMaster = false) {
             if (cfg.logChannelId) {
               const logChannel = interaction.guild.channels.cache.get(cfg.logChannelId);
               if (logChannel) {
-                await logChannel.send({ content: `📝 Transcript for **${interaction.channel.name}**`, files: [transcript] });
+                try {
+                  await logChannel.send({ content: `📝 Transcript for **${interaction.channel.name}**`, files: [transcript] });
+                } catch (err) {
+                  console.error(`⚠️ Failed to send transcript to log channel (${cfg.logChannelId}):`, err.message);
+                }
               }
             }
           }
