@@ -5,7 +5,8 @@
   "description": "AI-powered Discord support bot",
   "main": "enterprise.js",
   "scripts": {
-    "start": "node enterprise.js"
+    "start": "node enterprise.js",
+    "start:sharded": "node manager.js"
   },
   "keywords": [],
   "author": "Olanrewaju Abdulhaadi",
