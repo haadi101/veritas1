@@ -400,7 +400,32 @@ async function startBot(token, clientId, isMaster = false) {
     }
   });
 
+  /* ---------------------------- GOOGLE SHEETS QUEUE ---------------------------- */
+  const sheetQueue = [];
+  let isProcessingQueue = false;
+
+  // Process one log every 2 seconds to stay well under 60 req/min limit
+  setInterval(async () => {
+    if (sheetQueue.length === 0 || isProcessingQueue) return;
+
+    isProcessingQueue = true;
+    const task = sheetQueue.shift();
+
+    try {
+      await executeLogToSheets(task.spreadsheetId, task.values);
+    } catch (err) {
+      console.error("⚠️ Queue Processing Error:", err);
+    } finally {
+      isProcessingQueue = false;
+    }
+  }, 2000);
+
   async function logToSheets(spreadsheetId, values) {
+    // Push to queue instead of executing immediately
+    sheetQueue.push({ spreadsheetId, values });
+  }
+
+  async function executeLogToSheets(spreadsheetId, values) {
     if (!sheets) return;
     try {
       // Step 1: Insert a blank row at position 2 (right after header)
@@ -894,7 +919,13 @@ async function startBot(token, clientId, isMaster = false) {
             return interaction.reply({ content: "⛔ **Owner Only** - The `server_id` parameter is restricted to the bot owner for remote management.", flags: MessageFlags.Ephemeral });
           }
 
-          const guildId = targetServerId || interaction.guildId;
+          let guildId = targetServerId || interaction.guildId;
+
+          // 🛡️ SECURITY: Sanitize guildId to prevent path traversal
+          guildId = guildId.replace(/[^0-9]/g, "");
+          if (!guildId) {
+            return interaction.reply({ content: "⛔ **Invalid Server ID**", flags: MessageFlags.Ephemeral });
+          }
           const attachment = interaction.options.getAttachment("file");
 
           if (attachment.size > 5 * 1024 * 1024) {
@@ -906,15 +937,24 @@ async function startBot(token, clientId, isMaster = false) {
 
           try {
             const response = await fetch(attachment.url);
-            const text = await response.text();
+            const buffer = await response.arrayBuffer();
+            let text = "";
 
-            const splitter = new RecursiveCharacterTextSplitter({ chunkSize: 1000, chunkOverlap: 200 });
+            if (attachment.contentType && attachment.contentType.includes("pdf")) {
+              const pdf = await import("pdf-parse/lib/pdf-parse.js");
+              const data = await pdf.default(Buffer.from(buffer));
+              text = data.text;
+            } else {
+              text = Buffer.from(buffer).toString("utf-8");
+            }
+
+            const splitter = new RecursiveCharacterTextSplitter({ chunkSize: 2000, chunkOverlap: 400 });
             const docs = await splitter.createDocuments([text]);
 
             const dir = `./data/knowledge_bases/${guildId}`;
             if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-            const vectorStore = await FaissStore.fromDocuments(docs, new OpenAIEmbeddings({ apiKey: process.env.OPENAI_API_KEY }));
+            const vectorStore = await FaissStore.fromDocuments(docs, new OpenAIEmbeddings({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 10 }));
             await vectorStore.save(dir);
 
             await initKnowledgeBase(guildId);

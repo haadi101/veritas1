@@ -8,7 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WORKER_SCRIPT = path.join(__dirname, 'deploy.js');
 
 // Configuration
-const CLIENTS_PER_SHARD = 10; // Adjust based on memory constraints
+const CLIENTS_PER_SHARD = parseInt(process.env.CLIENTS_PER_SHARD) || 10; // Adjust based on memory constraints
 
 function startManager() {
     console.log('🚀 Starting Bot Manager...');

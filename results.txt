@@ -1,0 +1,29 @@
+🔍 Running RAG Tests...
+
+❓ Question: I am holding a Bitcoin position and a Gold position overnight. Do I pay the same type of fee for both?
+💡 Answer: No, you do not pay the same type of fee for both positions. 
+
+For your Bitcoin position, you will incur a funding payment that periodically transfers between longs and shorts based on open-interest imbalance. This is a fee associated with holding crypto positions overnight.
+
+For your Gold position, you will incur a rollover fee that reflects the underlying market costs. This fee is applicable to non-crypto assets like commodities.
+
+So, the fee structures for holding overnight positions in Bitcoin and Gold are different.
+-----------------------------------
+❓ Question: How much is the fee to close my trade if I hit my Take Profit?
+💡 Answer: If you hit your Take Profit and successfully close your trade, the closing fee is refunded. Therefore, there is no fee to close your trade if you hit your Take Profit successfully.
+-----------------------------------
+❓ Question: I opened a high-leverage stock trade and it closed itself before the market ended. Why?
+💡 Answer: Your high-leverage stock trade was forcefully closed before the market ended because it exceeded the overnight leverage cap. According to the trading rules, any day trades using leverage greater than the specified overnight leverage limit are automatically closed 15 minutes before the market closes (at 3:45 PM ET) to mitigate overnight risk and comply with leverage policies.
+-----------------------------------
+❓ Question: It's Saturday. Why can I trade ETH but not EUR/USD?
+💡 Answer: You can trade ETH because the crypto markets operate 24/7, allowing you to trade at any time, including weekends. However, EUR/USD is a non-crypto market that follows traditional market hours, which means it is only available for trading during the weekdays when the forex market is open. Since it's Saturday, the forex market is closed, which is why you cannot trade EUR/USD at this time.
+-----------------------------------
+❓ Question: If I buy Apple stock here, do I get dividends or own the share?
+💡 Answer: No, if you buy Apple stock through Ostium, you do not own the actual shares and therefore do not receive dividends. Ostium offers synthetic perpetual contracts that provide price exposure to the underlying asset, but you are not taking delivery of the asset itself.
+-----------------------------------
+❓ Question: Can I withdraw my profits in Gold or Stocks?
+💡 Answer: No, you cannot withdraw your profits in Gold or Stocks. Withdrawals are only available in USDC, which is a stablecoin. You can trade Gold and Stocks on the platform, but any profits you make from those trades will need to be converted to USDC for withdrawal.
+-----------------------------------
+❓ Question: If I get liquidated, what happens to the rest of my collateral?
+💡 Answer: If you get liquidated, the remaining collateral you have will be seized and paid out as a negative profit and loss (PnL) to the Vault. You will not receive any remaining collateral back.
+-----------------------------------

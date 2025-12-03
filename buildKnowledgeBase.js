@@ -7,24 +7,35 @@ import { FaissStore } from "@langchain/community/vectorstores/faiss";
 
 dotenv.config();
 
-const whitepaperPath = "./whitepaper.txt";
-const knowledgeDir = "./knowledge_base";
-const vectorStorePath = path.join(knowledgeDir, "vector_store.json");
+const defaultKnowledgeDir = "./knowledge_base";
 
 async function buildKnowledgeBase() {
-  console.log("🧠 Building improved knowledge base...");
+  let guildId = process.argv[2];
+  const filePath = process.argv[3]; // Accept file path as 3rd argument
 
-  if (!fs.existsSync(whitepaperPath)) {
-    console.error("❌ Missing whitepaper.txt in project folder.");
+  // 🛡️ SECURITY: Sanitize guildId
+  if (guildId) guildId = guildId.replace(/[^0-9]/g, "");
+
+  if (!guildId || !filePath) {
+    console.error("❌ Usage: node buildKnowledgeBase.js <guildId> <filePath>");
     return;
   }
 
-  const text = fs.readFileSync(whitepaperPath, "utf-8");
+  const knowledgeDir = `./data/knowledge_bases/${guildId}`;
+
+  console.log(`🧠 Building knowledge base for Guild ${guildId} using ${filePath}...`);
+
+  if (!fs.existsSync(filePath)) {
+    console.error(`❌ Missing file: ${filePath}`);
+    return;
+  }
+
+  const text = fs.readFileSync(filePath, "utf-8");
 
   // ✅ Larger chunk size to preserve context around sections like "Core Team"
   const splitter = new RecursiveCharacterTextSplitter({
-    chunkSize: 1500,
-    chunkOverlap: 200,
+    chunkSize: 2000,
+    chunkOverlap: 400,
   });
 
   const docs = await splitter.createDocuments([text]);
@@ -37,7 +48,7 @@ async function buildKnowledgeBase() {
 
   const vectorStore = await FaissStore.fromDocuments(docs, embeddings);
 
-  if (!fs.existsSync(knowledgeDir)) fs.mkdirSync(knowledgeDir);
+  if (!fs.existsSync(knowledgeDir)) fs.mkdirSync(knowledgeDir, { recursive: true });
   await vectorStore.save(knowledgeDir);
 
   console.log(`✅ Knowledge base saved successfully in ${knowledgeDir}!`);
