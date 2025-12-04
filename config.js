@@ -19,6 +19,10 @@ if (process.env.SUPPORT_CHANNEL_ID) PROJECT_CONFIG.discord.supportChannelId = pr
 if (process.env.MOD_ROLE_ID) PROJECT_CONFIG.discord.modRoleId = process.env.MOD_ROLE_ID;
 if (process.env.ADMIN_ROLE_ID) PROJECT_CONFIG.discord.adminRoleId = process.env.ADMIN_ROLE_ID;
 
+// Default Branding Overrides
+if (process.env.DEFAULT_BOT_NAME) PROJECT_CONFIG.ai.botName = process.env.DEFAULT_BOT_NAME;
+if (process.env.DEFAULT_PROJECT_NAME) PROJECT_CONFIG.projectName = process.env.DEFAULT_PROJECT_NAME;
+
 if (!PROJECT_CONFIG.discord) {
     console.error("🔴 Fatal: config.json missing or invalid.");
     process.exit(1);

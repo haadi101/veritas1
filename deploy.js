@@ -158,8 +158,8 @@ function getConfig(guildId) {
     monthlyLimit: ws.monthlyLimit ?? projectConfig.limits.monthly,
     loggingEnabled: ws.loggingEnabled ?? projectConfig.limits.loggingEnabled,
     systemPrompt: ws.systemPrompt || projectConfig.ai.systemPrompt,
-    projectName: ws.projectName || "Solaris Protocol",
-    botDescription: ws.botDescription || "the advanced AI assistant",
+    projectName: ws.projectName || projectConfig.projectName || "AI Assistant",
+    botDescription: ws.botDescription || projectConfig.ai.description || "the advanced AI assistant",
   };
 }
 
