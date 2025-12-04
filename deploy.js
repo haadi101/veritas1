@@ -880,7 +880,21 @@ async function startBot(token, clientId, isMaster = false) {
             try {
               workspaces = readJSON(WORKSPACES_FILE, {});
               rules = readJSON(RULES_FILE, { default: [] });
-              projectConfig = readJSON("./config.json", PROJECT_CONFIG);
+              // projectConfig is already imported as PROJECT_CONFIG, but if we want to reload it dynamically 
+              // we would need to re-import or re-run the config.js logic. 
+              // For now, let's just re-read the file but we MUST apply the env vars again if we do this.
+              // A better approach is to rely on the static PROJECT_CONFIG or move the loading logic to a helper.
+              // Given the constraint, I will just re-read config.json and manually re-apply env vars here to match config.js logic.
+
+              let newConfig = readJSON("./config.json", PROJECT_CONFIG);
+              if (process.env.DISCORD_TOKEN) newConfig.discord.token = process.env.DISCORD_TOKEN;
+              if (process.env.DISCORD_CLIENT_ID) newConfig.discord.clientId = process.env.DISCORD_CLIENT_ID;
+              if (process.env.GUILD_ID) newConfig.discord.guildId = process.env.GUILD_ID;
+              if (process.env.SUPPORT_CHANNEL_ID) newConfig.discord.supportChannelId = process.env.SUPPORT_CHANNEL_ID;
+              if (process.env.MOD_ROLE_ID) newConfig.discord.modRoleId = process.env.MOD_ROLE_ID;
+              if (process.env.ADMIN_ROLE_ID) newConfig.discord.adminRoleId = process.env.ADMIN_ROLE_ID;
+
+              projectConfig = newConfig;
 
               await interaction.reply({ content: "✅ **Configuration Reloaded!**\n\n- `workspaces.json`\n- `rules.json`\n- `config.json`", flags: MessageFlags.Ephemeral });
             } catch (error) {
