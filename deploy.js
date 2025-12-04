@@ -247,6 +247,7 @@ const commands = [
     .addBooleanOption(o => o.setName("enabled").setDescription("Enable maintenance mode").setRequired(true))
     .addStringOption(o => o.setName("message").setDescription("Custom maintenance message")),
   new SlashCommandBuilder().setName("reload").setDescription("Reload all configuration files (Owner Only)"),
+  new SlashCommandBuilder().setName("diagnose").setDescription("Run system health checks (Owner Only)"),
 ];
 
 async function refreshCommands(token, clientId, isMaster = false) {
@@ -1142,6 +1143,59 @@ async function startBot(token, clientId, isMaster = false) {
         if (commandName === "check-usage") {
           const used = getUsage(interaction.guildId);
           await interaction.reply({ content: `This workspace has used ${used} requests this month. Limit: ${cfg.monthlyLimit}`, flags: MessageFlags.Ephemeral });
+        }
+
+        if (commandName === "diagnose") {
+          if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
+
+          await interaction.deferReply();
+          let report = "🩺 **System Diagnostic Report**\n\n";
+
+          // 1. Check Env Vars
+          report += "**1. Environment Variables**\n";
+          report += `✅ OPENAI_API_KEY: ${process.env.OPENAI_API_KEY ? "Set" : "❌ MISSING"}\n`;
+          report += `✅ DISCORD_TOKEN: ${process.env.DISCORD_TOKEN ? "Set" : "❌ MISSING"}\n\n`;
+
+          // 2. Check Config
+          report += "**2. Configuration**\n";
+          const cfg = getConfig(interaction.guildId);
+          report += `✅ Project Name: ${cfg.projectName}\n`;
+          report += `✅ Expansion Prompt: ${cfg.expansionPrompt ? "Found" : "❌ MISSING"}\n`;
+          if (cfg.expansionPrompt) {
+            report += `   - Role: ${cfg.expansionPrompt.role}\n`;
+            report += `   - Content Length: ${cfg.expansionPrompt.content.length} chars\n`;
+          }
+          report += "\n";
+
+          // 3. Test Expansion
+          report += "**3. AI Expansion Test**\n";
+          try {
+            const { expandQuery } = await import("./knowledge.js");
+            const start = Date.now();
+            const synonyms = await expandQuery("Bitcoin", cfg);
+            const duration = Date.now() - start;
+
+            if (synonyms.length > 0) {
+              report += `✅ Success (${duration}ms): ${JSON.stringify(synonyms)}\n`;
+            } else {
+              report += `⚠️ Returned Empty (Check logs for error)\n`;
+            }
+          } catch (e) {
+            report += `❌ Failed: ${e.message}\n`;
+          }
+          report += "\n";
+
+          // 4. Knowledge Base
+          report += "**4. Knowledge Base**\n";
+          const kbDir = `./data/knowledge_bases/${interaction.guildId}`;
+          if (fs.existsSync(kbDir)) {
+            const files = fs.readdirSync(kbDir);
+            report += `✅ Found KB for this server (${files.length} files)\n`;
+          } else {
+            report += `❌ NO Knowledge Base found for this server!\n`;
+          }
+
+          await interaction.editReply(report);
         }
       }
     } catch (err) {
