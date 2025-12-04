@@ -1195,59 +1195,128 @@ async function startBot(token, clientId, isMaster = false) {
           await interaction.editReply(report);
         }
 
-        if (commandName === "debug-rag") {
-          if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
+      }
+
+      if (commandName === "debug-rag") {
+        if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
+
+        const query = interaction.options.getString("query");
+        await interaction.deferReply();
+
+        try {
+          await interaction.editReply("🔄 Loading modules...");
+          const { expandQuery, initKnowledgeBase, vectorStores } = await import("./knowledge.js");
+          const cfg = getConfig(interaction.guildId);
+
+          let log = `🔍 **RAG Debug: "${query}"**\n\n`;
+
+          // 1. Check KB
+          await interaction.editReply("🔄 Checking Knowledge Base...");
+          if (!vectorStores.has(interaction.guildId)) await initKnowledgeBase(interaction.guildId);
+          const store = vectorStores.get(interaction.guildId);
+          if (!store) {
+            log += "❌ Vector Store NOT loaded.\n";
+            await interaction.editReply(log);
+            return;
+          }
+          log += `✅ Vector Store Loaded (Docs: ${store.docstore?._docs?.size || 0})\n`;
+
+          // 2. Expand
+          await interaction.editReply("🔄 Expanding Query (AI)...");
+          const synonyms = await expandQuery(query, cfg);
+          const searchQuery = synonyms.length > 0 ? `${query} ${synonyms.join(" ")}` : query;
+          log += `🔀 Expanded: \`${searchQuery}\`\n`;
+
+          // 3. Retrieve
+          await interaction.editReply("🔄 Retrieving Candidates...");
+          const candidates = await store.similaritySearch(searchQuery, 10);
+          log += `📄 Retrieved ${candidates.length} candidates.\n\n`;
+
+          candidates.forEach((c, i) => {
+            log += `**[Chunk ${i}]**\n> ${c.pageContent.replace(/\n/g, ' ')}\n\n`;
+          });
+
+          await interaction.editReply("🔄 Generating Log File...");
+          const buffer = Buffer.from(log, 'utf-8');
+          await interaction.editReply({
+            content: "🔍 **Debug Log Generated**",
+            files: [{ attachment: buffer, name: 'debug_log.txt' }]
+          });
+        } catch (e) {
+          console.error(e);
+          await interaction.editReply(`❌ Error: ${e.message}`);
         }
+      }
+    }
+    } catch (err) {
+    console.error(`🔴 Interaction Error:`, err);
+  }
+});
 
-        /* ---------------------------- MAIN ENTRY ---------------------------- */
-        (async () => {
-          console.log("🚀 Starting Multi-Bot System...");
+try {
+  await bot.login(token);
+  return true;
+} catch (err) {
+  if (err.code === 'DisallowedIntents' || err.message.includes('disallowed intents')) {
+    console.error(`❌ [${clientId}] FAILED: Privileged Intents (MessageContent/GuildMembers) are NOT enabled in Developer Portal.`);
+    console.error(`👉 GO TO: https://discord.com/developers/applications/${clientId}/bot and enable ALL Privileged Intents.`);
+    return "Disallowed Intents: Enable Message Content & Guild Members in Dev Portal.";
+  } else {
+    console.error(`❌ [${clientId}] Login Failed:`, err.message);
+    return `Login Failed: ${err.message}`;
+  }
+}
+}
 
-          // Check for Sharding Mode
-          const isSharded = process.env.IS_SHARDED === 'true';
-          const shardId = process.env.SHARD_ID || '0';
-          const shardClients = process.env.SHARD_CLIENTS ? JSON.parse(process.env.SHARD_CLIENTS) : null;
+/* ---------------------------- MAIN ENTRY ---------------------------- */
+(async () => {
+  console.log("🚀 Starting Multi-Bot System...");
 
-          if (isSharded) {
-            console.log(`🔹 Running in SHARDED mode (Shard ${shardId})`);
-            console.log(`   - Assigned Clients: ${shardClients ? shardClients.length : 0}`);
-          }
+  // Check for Sharding Mode
+  const isSharded = process.env.IS_SHARDED === 'true';
+  const shardId = process.env.SHARD_ID || '0';
+  const shardClients = process.env.SHARD_CLIENTS ? JSON.parse(process.env.SHARD_CLIENTS) : null;
 
-          // Start transcript archiver (Only on Shard 0 or non-sharded)
-          if (!isSharded || shardId === '0') {
-            startArchiver();
-          }
+  if (isSharded) {
+    console.log(`🔹 Running in SHARDED mode (Shard ${shardId})`);
+    console.log(`   - Assigned Clients: ${shardClients ? shardClients.length : 0}`);
+  }
 
-          // Memory monitoring for Render logs
-          setInterval(() => {
-            const used = process.memoryUsage();
-            const heapMB = Math.round(used.heapUsed / 1024 / 1024);
-            const totalMB = Math.round(used.heapTotal / 1024 / 1024);
-            console.log(`📊 [Shard ${shardId}] Memory: ${heapMB}MB / ${totalMB}MB heap | RSS: ${Math.round(used.rss / 1024 / 1024)}MB`);
-          }, 60000); // Log every minute
+  // Start transcript archiver (Only on Shard 0 or non-sharded)
+  if (!isSharded || shardId === '0') {
+    startArchiver();
+  }
 
-          // Start Master Bot (Only on Shard 0 or non-sharded)
-          if (!isSharded || shardId === '0') {
-            if (process.env.DISCORD_TOKEN) {
-              await startBot(process.env.DISCORD_TOKEN, process.env.CLIENT_ID, true);
-            } else {
-              console.error("❌ Missing DISCORD_TOKEN");
-            }
-          }
+  // Memory monitoring for Render logs
+  setInterval(() => {
+    const used = process.memoryUsage();
+    const heapMB = Math.round(used.heapUsed / 1024 / 1024);
+    const totalMB = Math.round(used.heapTotal / 1024 / 1024);
+    console.log(`📊 [Shard ${shardId}] Memory: ${heapMB}MB / ${totalMB}MB heap | RSS: ${Math.round(used.rss / 1024 / 1024)}MB`);
+  }, 60000); // Log every minute
 
-          // Start Client Bots
-          for (const [guildId, ws] of Object.entries(workspaces)) {
-            // If sharded, only start assigned clients
-            if (isSharded && shardClients && !shardClients.includes(guildId)) {
-              continue;
-            }
+  // Start Master Bot (Only on Shard 0 or non-sharded)
+  if (!isSharded || shardId === '0') {
+    if (process.env.DISCORD_TOKEN) {
+      await startBot(process.env.DISCORD_TOKEN, process.env.CLIENT_ID, true);
+    } else {
+      console.error("❌ Missing DISCORD_TOKEN");
+    }
+  }
 
-            if (ws.token && ws.clientId) {
-              console.log(`🚀 [Shard ${shardId}] Starting Client Bot for Guild ${guildId}...`);
-              await startBot(ws.token, ws.clientId);
-            }
-          }
-        })();
+  // Start Client Bots
+  for (const [guildId, ws] of Object.entries(workspaces)) {
+    // If sharded, only start assigned clients
+    if (isSharded && shardClients && !shardClients.includes(guildId)) {
+      continue;
+    }
 
-        process.on("unhandledRejection", console.error);
-        process.on("uncaughtException", console.error);
+    if (ws.token && ws.clientId) {
+      console.log(`🚀 [Shard ${shardId}] Starting Client Bot for Guild ${guildId}...`);
+      await startBot(ws.token, ws.clientId);
+    }
+  }
+})();
+
+process.on("unhandledRejection", console.error);
+process.on("uncaughtException", console.error);
