@@ -250,7 +250,7 @@ const commands = [
   new SlashCommandBuilder().setName("diagnose").setDescription("Run system health checks (Owner Only)"),
 ];
 
-async function refreshCommands(token, clientId, isMaster = false) {
+async function refreshCommands(token, clientId, isMaster = false, guildId = null) {
   try {
     const rest = new REST({ version: "10" }).setToken(token);
 
@@ -261,9 +261,13 @@ async function refreshCommands(token, clientId, isMaster = false) {
       commandsToRegister = commands.filter(cmd => !ownerCommands.includes(cmd.name));
     }
 
-    console.log(`🔄 Registering ${commandsToRegister.length} commands for ${clientId} (Master: ${isMaster})...`);
+    console.log(`🔄 Registering ${commandsToRegister.length} commands for ${clientId} (Master: ${isMaster}, Guild: ${guildId || "Global"})...`);
 
-    await rest.put(Routes.applicationCommands(clientId), { body: commandsToRegister });
+    const route = guildId
+      ? Routes.applicationGuildCommands(clientId, guildId)
+      : Routes.applicationCommands(clientId);
+
+    await rest.put(route, { body: commandsToRegister });
     console.log(`✅ Commands registered for ${clientId} (Master: ${isMaster})`);
   } catch (error) {
     console.error(`🔴 Command deploy error for ${clientId}:`, error);
@@ -288,7 +292,10 @@ async function startBot(token, clientId, isMaster = false) {
   bot.once(Events.ClientReady, async () => {
     console.log(`✅ Logged in as ${bot.user.tag} (${isMaster ? "MASTER" : "CLIENT"})`);
     clients.set(token, bot);
-    await refreshCommands(token, clientId, isMaster);
+
+    // For client bots, register commands to the specific guild for instant updates
+    const guildId = !isMaster && bot.guilds.cache.size > 0 ? bot.guilds.cache.first().id : null;
+    await refreshCommands(token, clientId, isMaster, guildId);
 
     // Rate limit monitoring
     bot.rest.on('rateLimited', (info) => {
