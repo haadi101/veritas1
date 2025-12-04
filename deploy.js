@@ -975,240 +975,257 @@ async function startBot(token, clientId, isMaster = false) {
 
             const splitter = new RecursiveCharacterTextSplitter({ chunkSize: 2000, chunkOverlap: 400 });
             const docs = await splitter.createDocuments([text]);
-            const member = interaction.member;
-            const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
-            const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
-            if (!isAdmin && !isMod) {
-              return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
-            }
+            const dir = `./data/knowledge_bases/${guildId}`;
+            if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            const vectorStore = await FaissStore.fromDocuments(docs, new OpenAIEmbeddings({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 10 }));
+            await vectorStore.save(dir);
 
-            const digest = await db.getDigest(interaction.guildId);
+            await initKnowledgeBase(guildId);
 
-            const embed = new EmbedBuilder()
-              .setTitle("📊 Analytics Digest")
-              .setDescription(`Analytics summary for ${interaction.guild.name}`)
-              .setColor(0x5865F2)
-              .addFields(
-                { name: "Total Tickets", value: `${digest.tickets}`, inline: true },
-                { name: "Answered", value: `${digest.answered}`, inline: true },
-                { name: "Escalated", value: `${digest.escalated}`, inline: true },
-                { name: "Unique Users", value: `${digest.users}`, inline: true },
-                { name: "Top Queries", value: digest.topQueries.length > 0 ? digest.topQueries.join("\n") : "No queries yet", inline: false }
-              )
-              .setTimestamp();
-
-            if (cfg.logChannelId) {
-              const logChannel = interaction.guild.channels.cache.get(cfg.logChannelId);
-              if (logChannel) {
-                await logChannel.send({ embeds: [embed] });
-                await interaction.editReply({ content: "✅ Analytics digest sent to log channel!" });
-              } else {
-                await interaction.editReply({ content: "⚠️ Log channel not found. Please configure it with `/config-client`." });
-              }
-            } else {
-              await interaction.editReply({ embeds: [embed] });
-            }
-
-            return;
+            await interaction.editReply(`✅ Updated knowledge base for server ${guildId}.`);
+          } catch (e) {
+            await interaction.editReply(`❌ Error: ${e.message}`);
           }
+          return;
+        }
+
+        if (commandName === "report") {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+          }
+
+          await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+          const digest = await db.getDigest(interaction.guildId);
+
+          const embed = new EmbedBuilder()
+            .setTitle("📊 Analytics Digest")
+            .setDescription(`Analytics summary for ${interaction.guild.name}`)
+            .setColor(0x5865F2)
+            .addFields(
+              { name: "Total Tickets", value: `${digest.tickets}`, inline: true },
+              { name: "Answered", value: `${digest.answered}`, inline: true },
+              { name: "Escalated", value: `${digest.escalated}`, inline: true },
+              { name: "Unique Users", value: `${digest.users}`, inline: true },
+              { name: "Top Queries", value: digest.topQueries.length > 0 ? digest.topQueries.join("\n") : "No queries yet", inline: false }
+            )
+            .setTimestamp();
+
+          if (cfg.logChannelId) {
+            const logChannel = interaction.guild.channels.cache.get(cfg.logChannelId);
+            if (logChannel) {
+              await logChannel.send({ embeds: [embed] });
+              await interaction.editReply({ content: "✅ Analytics digest sent to log channel!" });
+            } else {
+              await interaction.editReply({ content: "⚠️ Log channel not found. Please configure it with `/config-client`." });
+            }
+          } else {
+            await interaction.editReply({ embeds: [embed] });
+          }
+
+          return;
+        }
 
         if (commandName === "lock-ticket") {
-            const member = interaction.member;
-            const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
-            const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
-            if (!isAdmin && !isMod) {
-              return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
-            }
-
-            if (!isTicketChannel(interaction.channel)) {
-              return interaction.reply({ content: "⛔ This command can only be used in ticket channels.", flags: MessageFlags.Ephemeral });
-            }
-
-            await db.lockTicket(interaction.channel.id);
-            await interaction.reply({ content: `🔒 Ticket locked. **${interaction.client.user.username}** will stop responding until ticket is unlocked.`, flags: MessageFlags.Ephemeral });
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
-          if (commandName === "unlock-ticket") {
-            const member = interaction.member;
-            const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
-            const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
-
-            if (!isAdmin && !isMod) {
-              return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
-            }
-
-            if (!isTicketChannel(interaction.channel)) {
-              return interaction.reply({ content: "⛔ This command can only be used in ticket channels.", flags: MessageFlags.Ephemeral });
-            }
-
-            await db.unlockTicket(interaction.channel.id);
-            await interaction.reply({ content: `🔓 Ticket unlocked. **${interaction.client.user.username}** will resume responding.`, flags: MessageFlags.Ephemeral });
+          if (!isTicketChannel(interaction.channel)) {
+            return interaction.reply({ content: "⛔ This command can only be used in ticket channels.", flags: MessageFlags.Ephemeral });
           }
 
-          if (commandName === "user-stats") {
-            const member = interaction.member;
-            const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
-            const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+          await db.lockTicket(interaction.channel.id);
+          await interaction.reply({ content: `🔒 Ticket locked. **${interaction.client.user.username}** will stop responding until ticket is unlocked.`, flags: MessageFlags.Ephemeral });
+        }
 
-            if (!isAdmin && !isMod) {
-              return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
-            }
+        if (commandName === "unlock-ticket") {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
-            const user = interaction.options.getUser("user");
-            const stats = await db.getUserStats(interaction.guildId, user.id);
-
-            const embed = new EmbedBuilder()
-              .setTitle(`📊 User Statistics: ${user.username}`)
-              .setThumbnail(user.displayAvatarURL())
-              .setColor(0x5865F2)
-              .addFields(
-                { name: "Total Tickets", value: `${stats.totalTickets}`, inline: true },
-                { name: "Open Tickets", value: `${stats.openTickets}`, inline: true },
-                { name: "Closed Tickets", value: `${stats.closedTickets}`, inline: true }
-              )
-              .setTimestamp();
-
-            await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
-          if (commandName === "wipe-history") {
-            const member = interaction.member;
-            const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
-            const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
-
-            if (!isAdmin && !isMod) {
-              return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
-            }
-
-            if (!isTicketChannel(interaction.channel)) {
-              return interaction.reply({ content: "⛔ This command can only be used in ticket channels.", flags: MessageFlags.Ephemeral });
-            }
-
-            await db.clearHistory(interaction.channel.id);
-            await interaction.reply({ content: "🗑️ AI conversation history cleared for this ticket.", flags: MessageFlags.Ephemeral });
+          if (!isTicketChannel(interaction.channel)) {
+            return interaction.reply({ content: "⛔ This command can only be used in ticket channels.", flags: MessageFlags.Ephemeral });
           }
 
-          if (commandName === "update-knowledge") {
-            const member = interaction.member;
-            const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
-            const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+          await db.unlockTicket(interaction.channel.id);
+          await interaction.reply({ content: `🔓 Ticket unlocked. **${interaction.client.user.username}** will resume responding.`, flags: MessageFlags.Ephemeral });
+        }
 
-            if (!isAdmin && !isMod) {
-              return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
-            }
+        if (commandName === "user-stats") {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
-            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-            try {
-              await initKnowledgeBase(interaction.guildId);
-              await interaction.editReply({ content: "✅ Knowledge base reloaded successfully!" });
-            } catch (e) {
-              await interaction.editReply({ content: `❌ Error reloading knowledge base: ${e.message}` });
-            }
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
-          if (commandName === "toggle-logging") {
-            const member = interaction.member;
-            const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const user = interaction.options.getUser("user");
+          const stats = await db.getUserStats(interaction.guildId, user.id);
 
-            if (!isAdmin) {
-              return interaction.reply({ content: "⛔ **Admin Only**", flags: MessageFlags.Ephemeral });
-            }
+          const embed = new EmbedBuilder()
+            .setTitle(`📊 User Statistics: ${user.username}`)
+            .setThumbnail(user.displayAvatarURL())
+            .setColor(0x5865F2)
+            .addFields(
+              { name: "Total Tickets", value: `${stats.totalTickets}`, inline: true },
+              { name: "Open Tickets", value: `${stats.openTickets}`, inline: true },
+              { name: "Closed Tickets", value: `${stats.closedTickets}`, inline: true }
+            )
+            .setTimestamp();
 
-            const enabled = interaction.options.getBoolean("enabled");
-            const ws = workspaces[interaction.guildId] || {};
-            ws.loggingEnabled = enabled;
-            workspaces[interaction.guildId] = ws;
-            writeJSON(WORKSPACES_FILE, workspaces);
+          await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+        }
 
-            await interaction.reply({ content: `✅ Google Sheets logging ${enabled ? "enabled" : "disabled"}.`, flags: MessageFlags.Ephemeral });
+        if (commandName === "wipe-history") {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
-          if (commandName === "ping") {
-            await interaction.reply(`Pong! Latency is ${Date.now() - interaction.createdTimestamp}ms.`);
+          if (!isTicketChannel(interaction.channel)) {
+            return interaction.reply({ content: "⛔ This command can only be used in ticket channels.", flags: MessageFlags.Ephemeral });
           }
 
-          if (commandName === "check-usage") {
-            const used = getUsage(interaction.guildId);
-            await interaction.reply({ content: `This workspace has used ${used} requests this month. Limit: ${cfg.monthlyLimit}`, flags: MessageFlags.Ephemeral });
+          await db.clearHistory(interaction.channel.id);
+          await interaction.reply({ content: "🗑️ AI conversation history cleared for this ticket.", flags: MessageFlags.Ephemeral });
+        }
+
+        if (commandName === "update-knowledge") {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
-          if (commandName === "diagnose") {
-            if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
+          await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-            await interaction.deferReply();
-            let report = "🩺 **System Diagnostic Report**\n\n";
-
-            // 1. Check Env Vars
-            report += "**1. Environment Variables**\n";
-            report += `✅ OPENAI_API_KEY: ${process.env.OPENAI_API_KEY ? "Set" : "❌ MISSING"}\n`;
-            report += `✅ DISCORD_TOKEN: ${process.env.DISCORD_TOKEN ? "Set" : "❌ MISSING"}\n\n`;
-
-            // 2. Check Config
-            report += "**2. Configuration**\n";
-            const cfg = getConfig(interaction.guildId);
-            report += `✅ Project Name: ${cfg.projectName}\n`;
-            report += `✅ Expansion Prompt: ${cfg.expansionPrompt ? "Found" : "❌ MISSING"}\n`;
-            if (cfg.expansionPrompt) {
-              report += `   - Role: ${cfg.expansionPrompt.role}\n`;
-              report += `   - Content Length: ${cfg.expansionPrompt.content.length} chars\n`;
-            }
-            report += "\n";
-
-            // 3. Test Expansion
-            report += "**3. AI Expansion Test**\n";
-            try {
-              const { expandQuery } = await import("./knowledge.js");
-              const start = Date.now();
-              const synonyms = await expandQuery("Bitcoin", cfg);
-              const duration = Date.now() - start;
-
-              if (synonyms.length > 0) {
-                report += `✅ Success (${duration}ms): ${JSON.stringify(synonyms)}\n`;
-              } else {
-                report += `⚠️ Returned Empty (Check logs for error)\n`;
-              }
-            } catch (e) {
-              report += `❌ Failed: ${e.message}\n`;
-            }
-            await interaction.editReply(report);
-          }
-
-          if (commandName === "debug-rag") {
-            if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
-
-            const query = interaction.options.getString("query");
-            await interaction.deferReply();
-
-            try {
-              const { expandQuery, initKnowledgeBase, vectorStores } = await import("./knowledge.js");
-              const cfg = getConfig(interaction.guildId);
-
-              let log = `🔍 **RAG Debug: "${query}"**\n\n`;
-
-              // 1. Check KB
-              if (!vectorStores.has(interaction.guildId)) await initKnowledgeBase(interaction.guildId);
-              const store = vectorStores.get(interaction.guildId);
-              if (!store) {
-                log += "❌ Vector Store NOT loaded.\n";
-                await interaction.editReply(log);
-                return;
-              }
-              log += `✅ Vector Store Loaded (Docs: ${store.docstore?._docs?.size || 0})\n`;
-
-            } catch (e) {
-              await interaction.editReply(`❌ Error: ${e.message}`);
-            }
+          try {
+            await initKnowledgeBase(interaction.guildId);
+            await interaction.editReply({ content: "✅ Knowledge base reloaded successfully!" });
+          } catch (e) {
+            await interaction.editReply({ content: `❌ Error reloading knowledge base: ${e.message}` });
           }
         }
-      } catch (err) {
-        console.error(`🔴 Interaction Error:`, err);
+
+        if (commandName === "toggle-logging") {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+
+          if (!isAdmin) {
+            return interaction.reply({ content: "⛔ **Admin Only**", flags: MessageFlags.Ephemeral });
+          }
+
+          const enabled = interaction.options.getBoolean("enabled");
+          const ws = workspaces[interaction.guildId] || {};
+          ws.loggingEnabled = enabled;
+          workspaces[interaction.guildId] = ws;
+          writeJSON(WORKSPACES_FILE, workspaces);
+
+          await interaction.reply({ content: `✅ Google Sheets logging ${enabled ? "enabled" : "disabled"}.`, flags: MessageFlags.Ephemeral });
+        }
+
+        if (commandName === "ping") {
+          await interaction.reply(`Pong! Latency is ${Date.now() - interaction.createdTimestamp}ms.`);
+        }
+
+        if (commandName === "check-usage") {
+          const used = getUsage(interaction.guildId);
+          await interaction.reply({ content: `This workspace has used ${used} requests this month. Limit: ${cfg.monthlyLimit}`, flags: MessageFlags.Ephemeral });
+        }
+
+        if (commandName === "diagnose") {
+          if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
+
+          await interaction.deferReply();
+          let report = "🩺 **System Diagnostic Report**\n\n";
+
+          // 1. Check Env Vars
+          report += "**1. Environment Variables**\n";
+          report += `✅ OPENAI_API_KEY: ${process.env.OPENAI_API_KEY ? "Set" : "❌ MISSING"}\n`;
+          report += `✅ DISCORD_TOKEN: ${process.env.DISCORD_TOKEN ? "Set" : "❌ MISSING"}\n\n`;
+
+          // 2. Check Config
+          report += "**2. Configuration**\n";
+          const cfg = getConfig(interaction.guildId);
+          report += `✅ Project Name: ${cfg.projectName}\n`;
+          report += `✅ Expansion Prompt: ${cfg.expansionPrompt ? "Found" : "❌ MISSING"}\n`;
+          if (cfg.expansionPrompt) {
+            report += `   - Role: ${cfg.expansionPrompt.role}\n`;
+            report += `   - Content Length: ${cfg.expansionPrompt.content.length} chars\n`;
+          }
+          report += "\n";
+
+          // 3. Test Expansion
+          report += "**3. AI Expansion Test**\n";
+          try {
+            const { expandQuery } = await import("./knowledge.js");
+            const start = Date.now();
+            const synonyms = await expandQuery("Bitcoin", cfg);
+            const duration = Date.now() - start;
+
+            if (synonyms.length > 0) {
+              report += `✅ Success (${duration}ms): ${JSON.stringify(synonyms)}\n`;
+            } else {
+              report += `⚠️ Returned Empty (Check logs for error)\n`;
+            }
+          } catch (e) {
+            report += `❌ Failed: ${e.message}\n`;
+          }
+          await interaction.editReply(report);
+        }
+
+        if (commandName === "debug-rag") {
+          if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
+
+          const query = interaction.options.getString("query");
+          await interaction.deferReply();
+
+          try {
+            const { expandQuery, initKnowledgeBase, vectorStores } = await import("./knowledge.js");
+            const cfg = getConfig(interaction.guildId);
+
+            let log = `🔍 **RAG Debug: "${query}"**\n\n`;
+
+            // 1. Check KB
+            if (!vectorStores.has(interaction.guildId)) await initKnowledgeBase(interaction.guildId);
+            const store = vectorStores.get(interaction.guildId);
+            if (!store) {
+              log += "❌ Vector Store NOT loaded.\n";
+              await interaction.editReply(log);
+              return;
+            }
+            log += `✅ Vector Store Loaded (Docs: ${store.docstore?._docs?.size || 0})\n`;
+
+          } catch (e) {
+            await interaction.editReply(`❌ Error: ${e.message}`);
+          }
+        }
       }
-    });
+    } catch (err) {
+      console.error(`🔴 Interaction Error:`, err);
+    }
+  });
 
   try {
     await bot.login(token);
