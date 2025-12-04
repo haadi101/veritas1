@@ -58,9 +58,9 @@ export async function initKnowledgeBase(guildId) {
                 })
             );
             vectorStores.set(guildId, store);
-            console.log(`✅ Knowledge base loaded for Guild ${guildId}.`);
+            console.log(`✅ Knowledge base loaded for Guild ${guildId}. Path: ${dir}`);
         } else {
-            console.log(`⚠️ No knowledge base found for Guild ${guildId}. Creating empty one.`);
+            console.log(`⚠️ No knowledge base found for Guild ${guildId} at ${dir}. Creating empty one.`);
             const docs = [new Document({ pageContent: "Initial knowledge base." })];
             const store = await FaissStore.fromDocuments(docs, new OpenAIEmbeddings({
                 apiKey: process.env.OPENAI_API_KEY,
@@ -76,10 +76,10 @@ export async function initKnowledgeBase(guildId) {
 
 
 export async function expandQuery(query, cfg) {
-    if (!cfg.ai || !cfg.ai.expansionPrompt) return [];
+    const prompt = cfg.expansionPrompt || (cfg.ai && cfg.ai.expansionPrompt);
+    if (!prompt) return [];
 
     try {
-        const prompt = cfg.ai.expansionPrompt;
         const messages = [
             { role: prompt.role, content: prompt.content },
             { role: "user", content: query }
@@ -116,6 +116,7 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
 
             // 2. Retrieve broader set of candidates
             const candidates = await vectorStore.similaritySearch(searchQuery, 20);
+            console.log(`🔍 Retrieved ${candidates.length} candidates.`);
 
             // 2. Re-rank using LLM
             const rankingPrompt = `

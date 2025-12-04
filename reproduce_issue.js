@@ -1,42 +1,59 @@
 import { getAnswerFromKnowledgeBase } from "./knowledge.js";
-import dotenv from "dotenv";
-
-dotenv.config();
-
-const GUILD_ID = "1442306492857585747";
-
-const questions = [
-    "I am holding a Bitcoin position and a Gold position overnight. Do I pay the same type of fee for both?",
-    "How much is the fee to close my trade if I hit my Take Profit?",
-    "I opened a high-leverage stock trade and it closed itself before the market ended. Why?",
-    "It's Saturday. Why can I trade ETH but not EUR/USD?",
-    "If I buy Apple stock here, do I get dividends or own the share?",
-    "Can I withdraw my profits in Gold or Stocks?",
-    "If I get liquidated, what happens to the rest of my collateral?"
-];
-
-const mockCfg = {
-    modRoleId: "123",
-    projectName: "Ostium",
-    botDescription: "Ostium Bot",
-    systemPrompt: "You are a helpful assistant."
-};
-
+import "dotenv/config";
 import fs from "fs";
+import path from "path";
 
-async function runTests() {
-    let output = "🔍 Running RAG Tests...\n\n";
-    console.log("🔍 Running RAG Tests...\n");
-
-    for (const q of questions) {
-        console.log(`❓ Question: ${q}`);
-        output += `❓ Question: ${q}\n`;
-        const answer = await getAnswerFromKnowledgeBase(q, [], mockCfg, GUILD_ID);
-        console.log(`💡 Answer: ${answer}\n-----------------------------------`);
-        output += `💡 Answer: ${answer}\n-----------------------------------\n`;
+// 1. Find a valid Guild ID
+const kbDir = "./data/knowledge_bases";
+let guildId;
+if (fs.existsSync(kbDir)) {
+    const dirs = fs.readdirSync(kbDir).filter(f => fs.statSync(path.join(kbDir, f)).isDirectory());
+    if (dirs.length > 0) {
+        guildId = dirs[0];
+        console.log(`🔍 Found Guild ID: ${guildId}`);
     }
-    fs.writeFileSync("results.txt", output);
-    console.log("✅ Results written to results.txt");
 }
 
-runTests().catch(console.error);
+if (!guildId) {
+    console.error("❌ No knowledge base found in ./data/knowledge_bases");
+    process.exit(1);
+}
+
+// 2. Load Config
+const config = JSON.parse(fs.readFileSync("./config.json", "utf8"));
+
+// 3. Run Test Queries
+const queries = [
+    "What is the trading fee for Oil?",
+    "I am holding Bitcoin overnight. How much do I pay?",
+    "I want to open a Bitcoin long at 50x leverage. What is the fee?"
+];
+
+async function runTests() {
+    const logStream = fs.createWriteStream("reproduce_log.txt", { flags: 'w' });
+    const log = (msg) => {
+        console.log(msg);
+        logStream.write(msg + "\n");
+    };
+
+    log("🧪 Starting RAG Debugging...\n");
+
+    for (const query of queries) {
+        log(`\n❓ Question: "${query}"`);
+        try {
+            // Capture console.log from knowledge.js by overriding it temporarily? 
+            // Too complex. I'll just rely on the return value for now.
+            // But I need the retrieved chunks.
+            // I'll modify knowledge.js to return chunks or log to a file too?
+            // No, I'll just trust that I can read the console output if I run it without redirection and capture it via tool.
+
+            const answer = await getAnswerFromKnowledgeBase(query, [], config, guildId);
+            log(`🤖 Answer: ${answer}`);
+        } catch (e) {
+            log(`🔴 Error: ${e.message}`);
+        }
+    }
+    logStream.end();
+}
+
+runTests();

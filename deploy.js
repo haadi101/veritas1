@@ -160,6 +160,7 @@ function getConfig(guildId) {
     systemPrompt: ws.systemPrompt || projectConfig.ai.systemPrompt,
     projectName: ws.projectName || projectConfig.projectName || "AI Assistant",
     botDescription: ws.botDescription || projectConfig.ai.description || "the advanced AI assistant",
+    expansionPrompt: projectConfig.ai.expansionPrompt,
   };
 }
 
