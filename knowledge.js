@@ -108,28 +108,31 @@ export async function classifyIntent(query) {
 You are a Query Classifier for a Trading Bot.
 Query: "${query}"
 
-Classify the user's intent into ONE of these categories:
+1. Classify the user's intent into ONE of these categories:
 - TRADING: Opening/Closing positions, Leverage, Orders, Collateral.
 - PRICING: Fees, Funding Rates, Rollover, Spreads, Costs.
 - TECHNICAL: Oracle, Vault, Smart Contracts, Security, Liquidation logic.
 - GENERAL: What is Ostium, Onboarding, FAQs.
 
-Also extract key entities (e.g., "Oil", "Fees", "20x").
+2. Extract Key Entities and their Domain Category.
+- Map specific assets to their System Category (e.g., "TSLA" -> "Stock", "BTC" -> "Crypto", "Oil" -> "Commodities").
+- Ignore generic words.
 
 Output JSON ONLY:
 {
   "intent": "CATEGORY",
-  "entities": ["entity1", "entity2"]
+  "entities": ["entity1", "entity2"],
+  "domain_categories": ["Category1", "Category2"]
 }
 `;
         const response = await getModel().invoke([{ role: "user", content: prompt }]);
         const content = response.content.trim();
         const jsonMatch = content.match(/\{.*\}/s);
         if (jsonMatch) return JSON.parse(jsonMatch[0]);
-        return { intent: "GENERAL", entities: [] };
+        return { intent: "GENERAL", entities: [], domain_categories: [] };
     } catch (e) {
         console.error("⚠️ Intent Classification Failed:", e.message);
-        return { intent: "GENERAL", entities: [] };
+        return { intent: "GENERAL", entities: [], domain_categories: [] };
     }
 }
 
@@ -147,7 +150,11 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
 
             // 2. Expand Query (incorporating entities)
             const synonyms = await expandQuery(question, cfg);
-            const searchQuery = `${question} ${synonyms.join(" ")} ${analysis.entities.join(" ")}`;
+
+            // 2. Dynamic Query Expansion (Entity Injection)
+            // We inject the extracted entities AND their domain categories to find the right rules
+            const expansionTerms = [...(analysis.entities || []), ...(analysis.domain_categories || [])].join(" ");
+            const searchQuery = `${question} ${synonyms.join(" ")} ${expansionTerms} ${analysis.intent}`;
             console.log(`🔍 Search Query: "${searchQuery}"`);
 
             // 3. Retrieve Candidates
