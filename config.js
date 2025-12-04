@@ -22,6 +22,7 @@ if (process.env.ADMIN_ROLE_ID) PROJECT_CONFIG.discord.adminRoleId = process.env.
 // Default Branding Overrides
 if (process.env.DEFAULT_BOT_NAME) PROJECT_CONFIG.ai.botName = process.env.DEFAULT_BOT_NAME;
 if (process.env.DEFAULT_PROJECT_NAME) PROJECT_CONFIG.projectName = process.env.DEFAULT_PROJECT_NAME;
+if (process.env.DEFAULT_BOT_DESCRIPTION) PROJECT_CONFIG.ai.description = process.env.DEFAULT_BOT_DESCRIPTION;
 
 if (!PROJECT_CONFIG.discord) {
     console.error("🔴 Fatal: config.json missing or invalid.");
