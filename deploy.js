@@ -1217,20 +1217,6 @@ async function startBot(token, clientId, isMaster = false) {
             }
             log += `✅ Vector Store Loaded (Docs: ${store.docstore?._docs?.size || 0})\n`;
 
-            // 2. Expand
-            const synonyms = await expandQuery(query, cfg);
-            const searchQuery = synonyms.length > 0 ? `${query} ${synonyms.join(" ")}` : query;
-            log += `🔀 Expanded: \`${searchQuery}\`\n`;
-
-            // 3. Retrieve
-            const candidates = await store.similaritySearch(searchQuery, 5);
-            log += `📄 Retrieved ${candidates.length} candidates.\n\n`;
-
-            candidates.forEach((c, i) => {
-              log += `**[Chunk ${i}]**\n> ${c.pageContent.slice(0, 150).replace(/\n/g, ' ')}...\n\n`;
-            });
-
-            await interaction.editReply({ content: log.slice(0, 2000) });
           } catch (e) {
             await interaction.editReply(`❌ Error: ${e.message}`);
           }
