@@ -75,6 +75,8 @@ export async function initKnowledgeBase(guildId) {
 }
 
 
+
+
 export async function expandQuery(query, cfg) {
     const prompt = cfg.expansionPrompt || (cfg.ai && cfg.ai.expansionPrompt);
     if (!prompt) return [];
@@ -100,39 +102,75 @@ export async function expandQuery(query, cfg) {
     }
 }
 
+export async function classifyIntent(query) {
+    try {
+        const prompt = `
+You are a Query Classifier for a Trading Bot.
+Query: "${query}"
+
+Classify the user's intent into ONE of these categories:
+- TRADING: Opening/Closing positions, Leverage, Orders, Collateral.
+- PRICING: Fees, Funding Rates, Rollover, Spreads, Costs.
+- TECHNICAL: Oracle, Vault, Smart Contracts, Security, Liquidation logic.
+- GENERAL: What is Ostium, Onboarding, FAQs.
+
+Also extract key entities (e.g., "Oil", "Fees", "20x").
+
+Output JSON ONLY:
+{
+  "intent": "CATEGORY",
+  "entities": ["entity1", "entity2"]
+}
+`;
+        const response = await getModel().invoke([{ role: "user", content: prompt }]);
+        const content = response.content.trim();
+        const jsonMatch = content.match(/\{.*\}/s);
+        if (jsonMatch) return JSON.parse(jsonMatch[0]);
+        return { intent: "GENERAL", entities: [] };
+    } catch (e) {
+        console.error("⚠️ Intent Classification Failed:", e.message);
+        return { intent: "GENERAL", entities: [] };
+    }
+}
+
 export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId) {
     return limitConcurrency(async () => {
         try {
             if (!vectorStores.has(guildId)) await initKnowledgeBase(guildId);
             const vectorStore = vectorStores.get(guildId);
 
-            // Fallback if still missing (shouldn't happen due to init logic but safe to check)
             if (!vectorStore) return "I am currently initializing my knowledge base. Please try again in a moment.";
 
-            // 1. Expand Query
+            // 1. Semantic Analysis (Router)
+            const analysis = await classifyIntent(question);
+            console.log(`🧠 Intent: ${analysis.intent} | Entities: ${analysis.entities.join(", ")}`);
+
+            // 2. Expand Query (incorporating entities)
             const synonyms = await expandQuery(question, cfg);
-            const searchQuery = synonyms.length > 0 ? `${question} ${synonyms.join(" ")}` : question;
-            if (synonyms.length > 0) console.log(`🔍 Expanded Query: "${searchQuery}"`);
+            const searchQuery = `${question} ${synonyms.join(" ")} ${analysis.entities.join(" ")}`;
+            console.log(`🔍 Search Query: "${searchQuery}"`);
 
-            // 2. Retrieve broader set of candidates
-            const candidates = await vectorStore.similaritySearch(searchQuery, 50);
-            console.log(`🔍 Retrieved ${candidates.length} candidates.`);
+            // 3. Retrieve Candidates
+            // We fetch more candidates to allow for filtering/reranking
+            const candidates = await vectorStore.similaritySearch(searchQuery, 20);
 
-            // 2. Re-rank using LLM
+            // 4. Re-rank & Filter
             const rankingPrompt = `
 You are an expert search relevance evaluator.
-Query: "${question}"
+User Query: "${question}"
+Intent: ${analysis.intent}
 
-Rank the following document chunks based on how relevant they are to answering the query.
-Return ONLY the indices of the top 5 most relevant chunks, separated by commas (e.g., "0, 3, 1, 4, 2").
+Rank the following chunks. Prioritize chunks that match the INTENT.
+- If Intent is PRICING, boost "Fees", "Rates", "Costs".
+- If Intent is TRADING, boost "Leverage", "Orders", "Collateral".
 
-Documents:
-${candidates.map((doc, i) => `[${i}] ${doc.pageContent.slice(0, 300)}...`).join("\n")}
+Return ONLY the indices of the top 5 most relevant chunks, separated by commas.
+
+Chunks:
+${candidates.map((doc, i) => `[${i}] (Section: ${doc.metadata.Section || "General"}) ${doc.pageContent.slice(0, 200)}...`).join("\n")}
 `;
 
-            // Default fallback: use up to 5 available candidates
-            let topIndices = Array.from({ length: Math.min(5, candidates.length) }, (_, i) => i);
-
+            let topIndices = [0, 1, 2, 3, 4]; // Default fallback
             try {
                 const rankResponse = await getModel().invoke([{ role: "user", content: rankingPrompt }]);
                 const rankText = rankResponse.content.trim();
@@ -141,12 +179,19 @@ ${candidates.map((doc, i) => `[${i}] ${doc.pageContent.slice(0, 300)}...`).join(
                     topIndices = parsed.slice(0, 5).map(Number).filter(n => n >= 0 && n < candidates.length);
                 }
             } catch (e) {
-                console.error("Re-ranking failed, using top similarity results:", e);
+                console.error("Re-ranking failed, using top results:", e);
             }
 
-            // 3. Select top docs (filter out any undefined just in case)
-            const topDocs = topIndices.map(i => candidates[i]).filter(doc => doc !== undefined);
-            const context = topDocs.map((r, i) => `--- CHUNK ${i + 1} ---\n${r.pageContent}`).join("\n\n");
+            const topDocs = topIndices.map(i => candidates[i]).filter(d => d);
+
+            // 5. Construct Context
+            const context = topDocs.map((r, i) => `
+--- CHUNK ${i + 1} ---
+Source: ${r.metadata.Section || "General"} / ${r.metadata.Subsection || ""}
+Content:
+${r.pageContent}
+`).join("\n\n");
+
             const history = (memory || []).map(m => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`).join("\n");
 
             let policy = cfg.systemPrompt || PROJECT_CONFIG.ai.systemPrompt || "You are a helpful assistant.";
@@ -159,36 +204,21 @@ ${candidates.map((doc, i) => `[${i}] ${doc.pageContent.slice(0, 300)}...`).join(
 
             let prompt;
             if (policy.includes("{INSERT_RETRIEVED_CHUNKS_HERE}")) {
-                // New "Meta Reasoning" Prompt Style
                 prompt = policy.replace("{INSERT_RETRIEVED_CHUNKS_HERE}", context);
-
-                // Append history if not explicitly in template (optional, but good for chat)
                 if (!policy.includes("{HISTORY}")) {
                     prompt += `\n\n### CONVERSATION HISTORY\n${history}\n\nUser: ${question}\nFinal Answer:`;
                 } else {
                     prompt = prompt.replace("{HISTORY}", history).replace("{QUESTION}", question);
                 }
             } else {
-                // Legacy Style (Append Context)
-                prompt = `
-${policy}
-
---- CONTEXT ---
-${context}
---- END CONTEXT ---
-
---- HISTORY ---
-${history}
---- END HISTORY ---
-
-User: ${question}
-Final Answer:`;
+                prompt = `${policy}\n\n--- CONTEXT ---\n${context}\n--- END CONTEXT ---\n\n--- HISTORY ---\n${history}\n--- END HISTORY ---\n\nUser: ${question}\nFinal Answer:`;
             }
 
             const response = await getModel().invoke([{ role: "user", content: prompt }]);
             return (response.content || "").trim();
         } catch (err) {
             console.error("RAG Error:", err);
+            try { fs.writeFileSync('rag_error.log', err.stack || err.toString()); } catch (e) { }
             return `I encountered an error. Please contact a moderator.`;
         }
     });

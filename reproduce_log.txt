@@ -1,0 +1,8 @@
+🧪 Starting RAG Debugging...
+
+
+❓ Question: "How much does it cost to ape into a Gold position?"
+🤖 Answer: To open a position in Gold (a commodity), the Taker fee is 10 basis points (bps). There is no closing fee for manual exits or non-liquidated closes. Additionally, there is a variable rollover fee that reflects the underlying market costs, which will accrue over time.
+
+❓ Question: "What is the trading fee for Oil?"
+🤖 Answer: The trading fee for Oil (CL/USD) is a Taker fee of 10 bps when opening a position. There is no closing fee. Additionally, there is a variable rollover fee that reflects underlying market costs for holding the position over time.

@@ -1,0 +1,4 @@
+ReferenceError: expandQuery is not defined
+    at file:///C:/Users/USER/Desktop/testing/knowledge.js:123:30
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    at async test (file:///C:/Users/USER/Desktop/testing/test_rag.js:20:16)

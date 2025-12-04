@@ -21,12 +21,13 @@ if (!guildId) {
 
 // 2. Load Config
 const config = JSON.parse(fs.readFileSync("./config.json", "utf8"));
+// SIMULATE OLD STATE: Remove expansionPrompt to see if it fails
+delete config.ai.expansionPrompt;
 
 // 3. Run Test Queries
 const queries = [
+    "How much does it cost to ape into a Gold position?",
     "What is the trading fee for Oil?",
-    "I am holding Bitcoin overnight. How much do I pay?",
-    "I want to open a Bitcoin long at 50x leverage. What is the fee?"
 ];
 
 async function runTests() {

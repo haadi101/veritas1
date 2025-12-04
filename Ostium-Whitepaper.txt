@@ -1,3 +1,10 @@
+### SYSTEM ENTITY MAP (Synonyms)
+- Oil = CL/USD (Crude Oil)
+- Gold = XAU/USD
+- Silver = XAG/USD
+- Euro = EUR/USD
+- Stocks = RWAs (Real World Assets)
+- Ownership = Taking delivery / Physical settlement / Synthetic exposure
 👋
 Welcome to Ostium
 What is Ostium?
@@ -1329,13 +1336,14 @@ Static Taker fee, offering a straightforward fee model without any OI or leverag
 
 ### Fees per Asset Class
 
-| Asset Class | Opening Fee | Closing Fee |
-| :--- | :--- | :--- |
-| **Crypto** | Maker: 3 bps<br>Taker: 10 bps | 0 |
-| **Indices** | Taker: 5 bps | 0 |
-| **Forex*** | Taker: 3 bps | 0 |
-| **Stocks** | Taker: 5 bps | 0 |
+### Fees per Asset Class
 
+### Fees per Asset Class
+
+| Asset Class | Opening Fee | Closing Fee | Holding Cost (Overnight) |
+| :--- | :--- | :--- | :--- |
+| **Crypto (BTC, ETH)** | Maker: 3 bps / Taker: 10 bps | 0 | **Variable Funding Rate** (Crypto Only) |
+| **RWAs (Forex, Stocks, Commodities)** | Taker: 3-5 bps (See Exceptions) | 0 | **Variable Rollover Fee** (RWAs Only) |
 #### Exceptions*
 
 | Pair Name | Opening Fee | Closing Fee |

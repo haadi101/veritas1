@@ -1,0 +1,17 @@
+--- TEST 1: Holding Costs (Retrieval Check) ---
+
+ANSWER 1:
+Since Oil falls under the category of RWAs (Real World Assets), the holding cost is a **Variable Rollover Fee**. This fee reflects underlying carry costs and is applied continuously to your position. The exact amount will depend on the specific market conditions and interest rates at the time.
+
+
+--- TEST 2: Logic Check (Math) ---
+
+ANSWER 2:
+<THOUGHT>
+1. **Analyze User Intent:** The user is asking if they can trade Oil with a leverage of 50x.
+2. **Identify Key Rules:** The context mentions that serious leverage is available up to 200x on supported markets.
+3. **Perform Logic/Math:** Since 50x is less than the maximum leverage of 200x, it is permissible.
+4. **Formulate Conclusion:** The user can trade Oil with 50x leverage as it is within the allowed limits.
+</THOUGHT>
+
+Final Answer: Yes, you can trade Oil with 50x leverage, as it is within the maximum leverage limit of 200x for supported markets.

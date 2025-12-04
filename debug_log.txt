@@ -1,0 +1,70 @@
+🔍 Debugging Question: "How much is the fee to close my trade if I hit my Take Profit?"\n\n--- 1. Retrieving 20 Candidates ---\n[0] Remove Collateral, Increase Leverage 
+Edit Take Profit
+While your trade is open, you can update th...\n[1] Fee breakdown
+Optionally check fee breakdown by clicking into fee section and hovering over tooltip...\n[2] Example of a day trade position
+Overnight Trades (Leverage <= overnight_leverage):
+
+Opening: Can ...\n[3] Trade Settings
+Side: traders first select the side of their trade – long or short.
+
+Order Type: t...\n[4] This structure is designed to encourage active participation while keeping the cost of managing trad...\n[5] Daily Update Workflow
+On each weekday:
+
+Download settlement data (T+1).
+
+For each contract/asse...\n[6] Summary
+Order Type
+Classification
+Trigger
+Execution
+Open Market
+
+Market Open Order
+
+Mid-pri...\n[7] Action
+Charged
+Refunded
+Notes
+Open market order
+
+Yes
+
+No
+
+If the open fails (including due...\n[8] Execution: At bid/ask price or Price-After-Impact
+
+Classification: Market order
+
+Behavior: Funct...\n[9] Bid/Ask Execution: Ostium relies on live market quotes for execution—long positions open at the ask ...\n[10] In all cases, no additional fee is charged by the protocol because no price is requested.
+
+Monitor...\n[11] Market Orders — Triggered by the mid-price and executed at the bid/ask price or Price-After-Impact
+...\n[12] Instead, on Ostium, what you see is what you get: the value of a trader's unrealized PnL represents ...\n[13] Rollover Fee (Non-Crypto Pairs)
+The rollover fee reflects underlying market carry costs. Applied to...\n[14] Opening fee when you open a position.
+
+No closing fee for manual/TP/SL exits and non‑liquidated cl...\n[15] Oracle Pricing at Position Open. Pricing at trader position opening is determined via Ostium's RWA o...\n[16] print(f"Transaction: {trade_result['receipt']['transactionHash'].hex()}")
+
+if __name__ == "__main_...\n[17] dynamicComponent = (thresholdTradeSize * thresholdRatio) * (priceImpactK * excessSquared)
+spread: c...\n[18] dt
+dx
+​
+ =0 ), the actual funding rate 
+y
+(
+t
+)
+y(t) relaxes toward 
+H
+(
+x
+)
+H(x) at a ...\n[19] Liquidity Providers, deposit USDC into the Vault (minting OLP) and act as the market-making counterp...\n\n--- 2. Re-ranking ---\nRe-ranker Output: 14, 10, 4, 1, 0\nSelected Indices: 14, 10, 4, 1, 0\n\n--- 3. Final Context ---\nOpening fee when you open a position.
+
+No closing fee for manual/TP/SL exits and non‑liquidated closes.
+
+Hold over time:
+
+Crypto pairs: a funding payment periodically transfers between longs and shorts based on open‑interest imbalance (zero‑sum between traders).
+
+Non‑crypto pairs (FX/commodities/indices/stocks): a rollover fee that reflects underlying market costs (paid into the SSL).
+
+The app shows current net rate (funding/rollover) on every market. See the full fee table in the Docs...\n\n--- 4. Generating Answer ---\n\n🤖 Bot Answer:\nThere is no closing fee for manual exits, including Take Profit (TP) or Stop Loss (SL) exits, as well as non-liquidated closes.\n
