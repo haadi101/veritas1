@@ -74,6 +74,32 @@ export async function initKnowledgeBase(guildId) {
     }
 }
 
+
+export async function expandQuery(query, cfg) {
+    if (!cfg.ai || !cfg.ai.expansionPrompt) return [];
+
+    try {
+        const prompt = cfg.ai.expansionPrompt;
+        const messages = [
+            { role: prompt.role, content: prompt.content },
+            { role: "user", content: query }
+        ];
+
+        const response = await getModel().invoke(messages);
+        const content = response.content.trim();
+
+        // Extract JSON array from response (handle potential markdown formatting)
+        const jsonMatch = content.match(/\[.*\]/s);
+        if (jsonMatch) {
+            return JSON.parse(jsonMatch[0]);
+        }
+        return [];
+    } catch (e) {
+        console.error("⚠️ Query Expansion Failed (Fail-Safe Triggered):", e.message);
+        return [];
+    }
+}
+
 export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId) {
     return limitConcurrency(async () => {
         try {
@@ -83,8 +109,13 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
             // Fallback if still missing (shouldn't happen due to init logic but safe to check)
             if (!vectorStore) return "I am currently initializing my knowledge base. Please try again in a moment.";
 
-            // 1. Retrieve broader set of candidates
-            const candidates = await vectorStore.similaritySearch(question, 20);
+            // 1. Expand Query
+            const synonyms = await expandQuery(question, cfg);
+            const searchQuery = synonyms.length > 0 ? `${question} ${synonyms.join(" ")}` : question;
+            if (synonyms.length > 0) console.log(`🔍 Expanded Query: "${searchQuery}"`);
+
+            // 2. Retrieve broader set of candidates
+            const candidates = await vectorStore.similaritySearch(searchQuery, 20);
 
             // 2. Re-rank using LLM
             const rankingPrompt = `
