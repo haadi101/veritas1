@@ -114,7 +114,7 @@ ${candidates.map((doc, i) => `[${i}] ${doc.pageContent.slice(0, 300)}...`).join(
 
             // 3. Select top docs (filter out any undefined just in case)
             const topDocs = topIndices.map(i => candidates[i]).filter(doc => doc !== undefined);
-            const context = topDocs.map(r => r.pageContent).join("\n\n");
+            const context = topDocs.map((r, i) => `--- CHUNK ${i + 1} ---\n${r.pageContent}`).join("\n\n");
             const history = (memory || []).map(m => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`).join("\n");
 
             let policy = cfg.systemPrompt || PROJECT_CONFIG.ai.systemPrompt || "You are a helpful assistant.";
