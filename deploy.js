@@ -1244,7 +1244,7 @@ async function startBot(token, clientId, isMaster = false) {
           try {
             const { expandQuery } = await import("./knowledge.js");
             const start = Date.now();
-            const synonyms = await expandQuery("Bitcoin", cfg);
+            const synonyms = await expandQuery("Test Query", cfg);
             const duration = Date.now() - start;
 
             if (synonyms.length > 0) {
