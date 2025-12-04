@@ -1189,6 +1189,7 @@ async function startBot(token, clientId, isMaster = false) {
             } else {
               report += `⚠️ Returned Empty (Check logs for error)\n`;
             }
+          } catch (e) {
             report += `❌ Failed: ${e.message}\n`;
           }
           await interaction.editReply(report);
