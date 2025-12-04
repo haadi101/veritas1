@@ -123,7 +123,7 @@ ${candidates.map((doc, i) => `[${i}] ${doc.pageContent.slice(0, 300)}...`).join(
             policy = policy.replace(/{modRoleId}/g, cfg.modRoleId);
             policy = policy.replace(/{projectName}/g, cfg.projectName);
             policy = policy.replace(/{botDescription}/g, cfg.botDescription);
-            policy = policy.replace(/{botName}/g, PROJECT_CONFIG.ai.botName || "Veritas");
+            policy = policy.replace(/{botName}/g, cfg.botName || PROJECT_CONFIG.ai.botName || "Veritas");
 
             let prompt;
             if (policy.includes("{INSERT_RETRIEVED_CHUNKS_HERE}")) {
