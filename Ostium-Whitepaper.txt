@@ -1323,6 +1323,31 @@ For mixed trades (partially balancing, partially new imbalance), maker fees appl
 
 The total opening fee equals the sum of maker + taker charges.
 
+Non-Crypto Pairs
+
+Static Taker fee, offering a straightforward fee model without any OI or leverage adjustments.
+
+### Fees per Asset Class
+
+| Asset Class | Opening Fee | Closing Fee |
+| :--- | :--- | :--- |
+| **Crypto** | Maker: 3 bps<br>Taker: 10 bps | 0 |
+| **Indices** | Taker: 5 bps | 0 |
+| **Forex*** | Taker: 3 bps | 0 |
+| **Stocks** | Taker: 5 bps | 0 |
+
+#### Exceptions*
+
+| Pair Name | Opening Fee | Closing Fee |
+| :--- | :--- | :--- |
+| **USD/MXN** | Taker: 5 bps | 0 |
+| **XAU/USD** | Taker: 3 bps | 0 |
+| **CL/USD** | Taker: 10 bps | 0 |
+| **HG/USD** | Taker: 15 bps | 0 |
+| **XAG/USD** | Taker: 15 bps | 0 |
+| **XPT/USD** | Taker: 20 bps | 0 |
+| **XPD/USD** | Taker: 20 bps | 0 |
+
 When the oracle fee is charged (and refunded or not)
 Action
 Charged
