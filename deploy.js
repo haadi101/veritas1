@@ -5,6 +5,7 @@ import {
   Events, REST, Routes, SlashCommandBuilder, EmbedBuilder, MessageFlags, AttachmentBuilder,
   ModalBuilder, TextInputBuilder, TextInputStyle
 } from "discord.js";
+import { Document } from "@langchain/core/documents";
 import fs from "fs";
 import path from "path";
 import { google } from "googleapis";
@@ -974,18 +975,79 @@ async function startBot(token, clientId, isMaster = false) {
               text = Buffer.from(buffer).toString("utf-8");
             }
 
-            const splitter = new RecursiveCharacterTextSplitter({ chunkSize: 2000, chunkOverlap: 400 });
-            const docs = await splitter.createDocuments([text]);
+            // Use Custom SimpleMarkdownSplitter for Semantic Chunking
+            class SimpleMarkdownSplitter {
+              async splitText(text) {
+                const docs = [];
+                const lines = text.split("\n");
+
+                let h1 = "General";
+                let h2 = "";
+                let h3 = "";
+
+                let currentBuffer = [];
+
+                const flush = () => {
+                  if (currentBuffer.length === 0) return;
+
+                  const content = currentBuffer.join("\n").trim();
+                  if (content.length > 0) {
+                    // Construct hierarchical section name
+                    let sectionName = h1;
+                    if (h2) sectionName += ` > ${h2}`;
+                    if (h3) sectionName += ` > ${h3}`;
+
+                    docs.push(new Document({
+                      pageContent: content,
+                      metadata: { Section: sectionName }
+                    }));
+                  }
+                  currentBuffer = [];
+                };
+
+                for (const line of lines) {
+                  if (line.startsWith("# ")) {
+                    flush();
+                    h1 = line.replace("# ", "").trim();
+                    h2 = ""; // Reset sub-headers
+                    h3 = "";
+                  } else if (line.startsWith("## ")) {
+                    flush();
+                    h2 = line.replace("## ", "").trim();
+                    h3 = ""; // Reset sub-header
+                  } else if (line.startsWith("### ")) {
+                    flush();
+                    h3 = line.replace("### ", "").trim();
+                  } else {
+                    currentBuffer.push(line);
+                  }
+                }
+
+                flush(); // Final flush
+                return docs;
+              }
+            }
+
+            const markdownSplitter = new SimpleMarkdownSplitter();
+            const headerDocs = await markdownSplitter.splitText(text);
+
+            // Recursive Splitting for large sections (Child Chunks)
+            const childSplitter = new RecursiveCharacterTextSplitter({
+              chunkSize: 1000,
+              chunkOverlap: 200,
+            });
+
+            const finalDocs = await childSplitter.splitDocuments(headerDocs);
 
             const dir = `./data/knowledge_bases/${guildId}`;
             if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-            const vectorStore = await FaissStore.fromDocuments(docs, new OpenAIEmbeddings({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 10 }));
+            const vectorStore = await FaissStore.fromDocuments(finalDocs, new OpenAIEmbeddings({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 10 }));
             await vectorStore.save(dir);
 
             await initKnowledgeBase(guildId);
 
-            await interaction.editReply(`✅ Updated knowledge base for server ${guildId}.`);
+            await interaction.editReply(`✅ Updated knowledge base for server ${guildId}. Processed ${finalDocs.length} chunks.`);
           } catch (e) {
             await interaction.editReply(`❌ Error: ${e.message}`);
           }
