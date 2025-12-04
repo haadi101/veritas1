@@ -5,7 +5,7 @@ import { PROJECT_CONFIG } from "./config.js";
 import fs from "fs";
 import path from "path";
 
-const vectorStores = new Map(); // Map<GuildID, VectorStore>
+export const vectorStores = new Map(); // Map<GuildID, VectorStore>
 let model;
 
 // Simple Concurrency Limiter
