@@ -184,6 +184,13 @@ ${candidates.map((doc, i) => `[${i}] (Section: ${doc.metadata.Section || "Genera
 
             const topDocs = topIndices.map(i => candidates[i]).filter(d => d);
 
+            // LOGGING FOR VERIFICATION
+            console.log("\n--- 📚 SEMANTIC RETRIEVAL VERIFICATION ---");
+            topDocs.forEach((d, i) => {
+                console.log(`[Chunk ${i}] Section: "${d.metadata.Section || 'General'}"`);
+            });
+            console.log("------------------------------------------\n");
+
             // 5. Construct Context
             const context = topDocs.map((r, i) => `
 --- CHUNK ${i + 1} ---

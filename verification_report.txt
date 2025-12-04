@@ -1,0 +1,24 @@
+🔍 STARTING ARCHITECTURAL VERIFICATION...
+
+### TEST 1: Semantic Retrieval & Intent Classification
+Query: 'What are the fees for holding Oil overnight?'
+Expected Intent: PRICING
+Expected Section: Fees / Rollover
+
+FINAL ANSWER:
+Since Oil falls under the category of RWAs (Real World Assets), the holding cost is a **Variable Rollover Fee**. This fee reflects the underlying carry costs, which are influenced by factors such as interest-rate differentials and storage costs. The exact amount of the rollover fee will depend on market conditions and is not fixed.
+
+### TEST 2: Program of Thought (Logic/Math)
+Query: 'Can I trade with 100x leverage?'
+Expected Logic: Compare 100x vs Max Limit (200x)
+
+FINAL ANSWER:
+<THOUGHT>
+1. **Analyze User Intent:** The user is asking if they can trade with 100x leverage.
+2. **Identify Key Rules:** According to the context, Ostium allows leverage up to 200x on supported markets.
+3. **Perform Logic/Math:** Since 100x is less than the maximum allowed leverage of 200x, the user can trade with this leverage.
+4. **Formulate Conclusion:** The user can indeed trade with 100x leverage as it is within the allowed limits.
+</THOUGHT>
+
+Final Answer: Yes, you can trade with 100x leverage on Ostium, as it is within the maximum allowed leverage of 200x on supported markets.
+

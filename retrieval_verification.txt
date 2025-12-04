@@ -1,0 +1,36 @@
+🔍 STARTING RETRIEVAL COLLAPSE VERIFICATION...
+
+### TEST 1: Vault Retrieval
+Query: 'How much is the fee to withdraw from the Vault?'
+Expected Section: Overview > Vault
+
+FINAL ANSWER:
+The fee to withdraw from the Vault is variable and depends on the collateralization ratio of the vault. Users must wait a variable number of epochs (between one and three) to complete the withdrawal, which is determined as follows:
+
+- If collateralization > 120: 1 epoch (3 days)
+- If 110 < collateralization <= 120: 2 epochs (6 days)
+- If collateralization <= 110: 3 epochs (9 days)
+
+Therefore, the exact waiting time for withdrawal will vary based on the current collateralization ratio.
+
+### TEST 2: Day Trading Rules
+Query: 'What happens to TSLA trade at 3:45 PM?'
+Expected Section: Stocks: Day Trading
+
+FINAL ANSWER:
+Since trades with leverage above the overnight leverage are automatically closed at 3:45 PM Eastern Time, if your TSLA trade has leverage greater than the overnight leverage, it will be forcefully closed at that time to mitigate overnight risk and comply with leverage policies.
+
+### TEST 3: Maker/Taker Logic
+Query: 'I am opening a BTC long with 5x leverage. Am I a Maker or Taker?'
+Expected Logic: 5x <= 20x AND reduces skew -> Maker
+
+FINAL ANSWER:
+<THOUGHT>
+1. **Analyze User Intent:** The user wants to know whether they will be charged a maker or taker fee when opening a BTC long position with 5x leverage.
+2. **Identify Key Rules:** According to the rules, a trader is charged a maker fee if the leverage is equal to or below 20x. A taker fee is charged if the leverage is above 20x.
+3. **Perform Logic/Math:** The user is using 5x leverage, which is less than 20x.
+4. **Formulate Conclusion:** Since 5x is less than or equal to 20x, the user will be charged a maker fee.
+</THOUGHT>
+
+Final Answer: You will be charged a Maker fee since your leverage of 5x is equal to or below 20x.
+

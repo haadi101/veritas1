@@ -10,40 +10,55 @@ dotenv.config();
 
 const defaultKnowledgeDir = "./knowledge_base";
 
-// Custom Simple Markdown Splitter
+// Custom Simple Markdown Splitter with Hierarchy Support
 class SimpleMarkdownSplitter {
   async splitText(text) {
     const docs = [];
     const lines = text.split("\n");
-    let currentSection = "General";
+
+    let h1 = "General";
+    let h2 = "";
+    let h3 = "";
+
     let currentBuffer = [];
+
+    const flush = () => {
+      if (currentBuffer.length === 0) return;
+
+      const content = currentBuffer.join("\n").trim();
+      if (content.length > 0) {
+        // Construct hierarchical section name
+        let sectionName = h1;
+        if (h2) sectionName += ` > ${h2}`;
+        if (h3) sectionName += ` > ${h3}`;
+
+        docs.push(new Document({
+          pageContent: content,
+          metadata: { Section: sectionName }
+        }));
+      }
+      currentBuffer = [];
+    };
 
     for (const line of lines) {
       if (line.startsWith("# ")) {
-        if (currentBuffer.length > 0) {
-          docs.push(new Document({
-            pageContent: currentBuffer.join("\n"),
-            metadata: { Section: currentSection }
-          }));
-        }
-        currentSection = line.replace("# ", "").trim();
-        currentBuffer = [];
+        flush();
+        h1 = line.replace("# ", "").trim();
+        h2 = ""; // Reset sub-headers
+        h3 = "";
       } else if (line.startsWith("## ")) {
-        // Optional: Handle subsections if needed, for now just append
-        currentBuffer.push(line);
+        flush();
+        h2 = line.replace("## ", "").trim();
+        h3 = ""; // Reset sub-header
+      } else if (line.startsWith("### ")) {
+        flush();
+        h3 = line.replace("### ", "").trim();
       } else {
         currentBuffer.push(line);
       }
     }
 
-    // Push last section
-    if (currentBuffer.length > 0) {
-      docs.push(new Document({
-        pageContent: currentBuffer.join("\n"),
-        metadata: { Section: currentSection }
-      }));
-    }
-
+    flush(); // Final flush
     return docs;
   }
 }
