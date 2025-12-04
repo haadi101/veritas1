@@ -248,6 +248,8 @@ const commands = [
     .addStringOption(o => o.setName("message").setDescription("Custom maintenance message")),
   new SlashCommandBuilder().setName("reload").setDescription("Reload all configuration files (Owner Only)"),
   new SlashCommandBuilder().setName("diagnose").setDescription("Run system health checks (Owner Only)"),
+  new SlashCommandBuilder().setName("debug-rag").setDescription("Debug RAG pipeline for a query (Owner Only)")
+    .addStringOption(o => o.setName("query").setDescription("The query to test").setRequired(true)),
 ];
 
 async function refreshCommands(token, clientId, isMaster = false, guildId = null) {
