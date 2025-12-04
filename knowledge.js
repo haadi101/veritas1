@@ -123,9 +123,22 @@ ${candidates.map((doc, i) => `[${i}] ${doc.pageContent.slice(0, 300)}...`).join(
             policy = policy.replace(/{modRoleId}/g, cfg.modRoleId);
             policy = policy.replace(/{projectName}/g, cfg.projectName);
             policy = policy.replace(/{botDescription}/g, cfg.botDescription);
-            policy = policy.replace(/{botName}/g, "Veritas");
+            policy = policy.replace(/{botName}/g, PROJECT_CONFIG.ai.botName || "Veritas");
 
-            const prompt = `
+            let prompt;
+            if (policy.includes("{INSERT_RETRIEVED_CHUNKS_HERE}")) {
+                // New "Meta Reasoning" Prompt Style
+                prompt = policy.replace("{INSERT_RETRIEVED_CHUNKS_HERE}", context);
+
+                // Append history if not explicitly in template (optional, but good for chat)
+                if (!policy.includes("{HISTORY}")) {
+                    prompt += `\n\n### CONVERSATION HISTORY\n${history}\n\nUser: ${question}\nFinal Answer:`;
+                } else {
+                    prompt = prompt.replace("{HISTORY}", history).replace("{QUESTION}", question);
+                }
+            } else {
+                // Legacy Style (Append Context)
+                prompt = `
 ${policy}
 
 --- CONTEXT ---
@@ -138,6 +151,7 @@ ${history}
 
 User: ${question}
 Final Answer:`;
+            }
 
             const response = await getModel().invoke([{ role: "user", content: prompt }]);
             return (response.content || "").trim();
