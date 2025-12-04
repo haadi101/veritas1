@@ -115,7 +115,7 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
             if (synonyms.length > 0) console.log(`🔍 Expanded Query: "${searchQuery}"`);
 
             // 2. Retrieve broader set of candidates
-            const candidates = await vectorStore.similaritySearch(searchQuery, 20);
+            const candidates = await vectorStore.similaritySearch(searchQuery, 50);
             console.log(`🔍 Retrieved ${candidates.length} candidates.`);
 
             // 2. Re-rank using LLM
