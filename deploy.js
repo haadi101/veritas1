@@ -1191,24 +1191,9 @@ async function startBot(token, clientId, isMaster = false) {
             report += `❌ Failed: ${e.message}\n`;
           }
           report += "\n";
-
-          // 4. Knowledge Base
-          report += "**4. Knowledge Base**\n";
-          const kbDir = `./data/knowledge_bases/${interaction.guildId}`;
-          if (fs.existsSync(kbDir)) {
-            const files = fs.readdirSync(kbDir);
-            report += `✅ Found KB for this server (${files.length} files)\n`;
-          } else {
-            report += `❌ NO Knowledge Base found for this server!\n`;
-          }
-
-          await interaction.editReply(report);
+          console.error(`🔴 Interaction Error:`, err);
         }
-      }
-    } catch (err) {
-      console.error(`🔴 Interaction Error:`, err);
-    }
-  });
+      });
 
   try {
     await bot.login(token);
