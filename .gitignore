@@ -8,5 +8,4 @@ data/bot_db.sqlite
 data/bot_db.sqlite-shm
 data/bot_db.sqlite-wal
 data/transcripts/
-data/archives/
-data/knowledge_bases/ 
+data/archives/ 
