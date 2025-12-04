@@ -1189,13 +1189,56 @@ async function startBot(token, clientId, isMaster = false) {
             } else {
               report += `⚠️ Returned Empty (Check logs for error)\n`;
             }
-          } catch (e) {
             report += `❌ Failed: ${e.message}\n`;
           }
-          report += "\n";
-          console.error(`🔴 Interaction Error:`, err);
+          await interaction.editReply(report);
         }
-      });
+
+        if (commandName === "debug-rag") {
+          if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
+
+          const query = interaction.options.getString("query");
+          await interaction.deferReply();
+
+          try {
+            const { expandQuery, initKnowledgeBase, vectorStores } = await import("./knowledge.js");
+            const cfg = getConfig(interaction.guildId);
+
+            let log = `🔍 **RAG Debug: "${query}"**\n\n`;
+
+            // 1. Check KB
+            if (!vectorStores.has(interaction.guildId)) await initKnowledgeBase(interaction.guildId);
+            const store = vectorStores.get(interaction.guildId);
+            if (!store) {
+              log += "❌ Vector Store NOT loaded.\n";
+              await interaction.editReply(log);
+              return;
+            }
+            log += `✅ Vector Store Loaded (Docs: ${store.docstore?._docs?.size || 0})\n`;
+
+            // 2. Expand
+            const synonyms = await expandQuery(query, cfg);
+            const searchQuery = synonyms.length > 0 ? `${query} ${synonyms.join(" ")}` : query;
+            log += `🔀 Expanded: \`${searchQuery}\`\n`;
+
+            // 3. Retrieve
+            const candidates = await store.similaritySearch(searchQuery, 5);
+            log += `📄 Retrieved ${candidates.length} candidates.\n\n`;
+
+            candidates.forEach((c, i) => {
+              log += `**[Chunk ${i}]**\n> ${c.pageContent.slice(0, 150).replace(/\n/g, ' ')}...\n\n`;
+            });
+
+            await interaction.editReply({ content: log.slice(0, 2000) });
+          } catch (e) {
+            await interaction.editReply(`❌ Error: ${e.message}`);
+          }
+        }
+      }
+    } catch (err) {
+      console.error(`🔴 Interaction Error:`, err);
+    }
+  });
 
   try {
     await bot.login(token);
