@@ -16,7 +16,7 @@ import * as db from './db.js';
 import { readJSON, writeJSON } from "./file.js";
 import { PROJECT_CONFIG, WORKSPACES_FILE, RULES_FILE, USAGE_FILE } from "./config.js";
 import { detectGreeting, sendSmart } from "./util.js";
-import { initKnowledgeBase, getAnswerFromKnowledgeBase } from "./knowledge.js";
+import { initKnowledgeBase, getAnswerFromKnowledgeBase, rebootstrapIntelligence, clearTicketMemory } from "./knowledge.js";
 import { startArchiver } from "./transcript-archiver.js";
 
 const OWNER_ID = process.env.OWNER_ID;
@@ -389,7 +389,7 @@ async function startBot(token, clientId, isMaster = false) {
         await msg.channel.sendTyping();
 
         const history = await db.getTicketHistory(msg.channel.id);
-        const answer = await getAnswerFromKnowledgeBase(text, history, cfg, msg.guild.id);
+        const answer = await getAnswerFromKnowledgeBase(text, history, cfg, msg.guild.id, msg.channel.id);
 
         await sendSmart(msg.channel, `**${bot.user.username}:** ${answer}`);
         await db.addMessage(msg.channel.id, "assistant", answer, bot.user.id, bot.user.tag);
@@ -553,6 +553,7 @@ async function startBot(token, clientId, isMaster = false) {
           }
 
           await db.softDeleteTicket(interaction.channel.id);
+          clearTicketMemory(interaction.channel.id); // Clear episodic memory
           setTimeout(() => interaction.channel.delete().catch(() => { }), 3000);
         }
         if (interaction.customId === "close_ticket_cancel") {
@@ -631,7 +632,7 @@ async function startBot(token, clientId, isMaster = false) {
 
         await ticket.sendTyping();
         await db.createTicket(ticket.id, guild.id, member.id); // Track ticket in DB
-        const answer = await getAnswerFromKnowledgeBase(issue, [], cfg, guild.id);
+        const answer = await getAnswerFromKnowledgeBase(issue, [], cfg, guild.id, ticket.id);
         await sendSmart(ticket, `**${bot.user.username}:** ${answer}`);
         await db.addMessage(ticket.id, "user", issue, member.id, member.user.tag);
         await db.addMessage(ticket.id, "assistant", answer, bot.user.id, bot.user.tag);
@@ -1046,8 +1047,9 @@ async function startBot(token, clientId, isMaster = false) {
             await vectorStore.save(dir);
 
             await initKnowledgeBase(guildId);
+            await rebootstrapIntelligence(guildId); // Re-extract taxonomy from new KB
 
-            await interaction.editReply(`✅ Updated knowledge base for server ${guildId}. Processed ${finalDocs.length} chunks.`);
+            await interaction.editReply(`✅ Updated knowledge base for server ${guildId}. Processed ${finalDocs.length} chunks. Intelligence re-bootstrapped.`);
           } catch (e) {
             await interaction.editReply(`❌ Error: ${e.message}`);
           }

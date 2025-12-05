@@ -1,3 +1,12 @@
+/**
+ * knowledge.js - Enhanced with Godlike Intelligence
+ * 
+ * Integrates the 3-layer intelligence system:
+ * - Layer 1: Meta-Knowledge Bootstrap
+ * - Layer 2: Contextual Memory
+ * - Layer 3: Reasoning Core
+ */
+
 import { FaissStore } from "@langchain/community/vectorstores/faiss";
 import { OpenAIEmbeddings, ChatOpenAI } from "@langchain/openai";
 import { Document } from "@langchain/core/documents";
@@ -5,8 +14,21 @@ import { PROJECT_CONFIG } from "./config.js";
 import fs from "fs";
 import path from "path";
 
+// Import Godlike Intelligence Module
+import {
+    bootstrapIntelligence,
+    invalidateTaxonomyCache,
+    episodicMemory,
+    buildHierarchicalMemory,
+    fuseContext,
+    intelligentRouter,
+    generateReasoningPrompt,
+    processReasoningResponse
+} from "./intelligence.js";
+
 export const vectorStores = new Map(); // Map<GuildID, VectorStore>
-let model;
+const taxonomyStore = new Map(); // Map<GuildID, Taxonomy>
+const hierarchicalMemoryStore = new Map(); // Map<GuildID, HierarchicalMemory>
 
 // Simple Concurrency Limiter
 const MAX_CONCURRENT_REQUESTS = 5;
@@ -40,11 +62,38 @@ function getModel(modelName = "gpt-4o-mini") {
     });
 }
 
+/**
+ * Load raw knowledge base content for bootstrapping
+ */
+function loadRawKnowledgeBase(guildId) {
+    // Try multiple possible locations for KB content
+    const possiblePaths = [
+        `./data/knowledge_bases/${guildId}/source.md`,
+        `./data/knowledge_bases/${guildId}/knowledge.md`,
+        `./Ostium-Whitepaper.md`,
+        `./knowledge_base/whitepaper.md`
+    ];
+
+    for (const kbPath of possiblePaths) {
+        if (fs.existsSync(kbPath)) {
+            console.log(`📖 Loading raw KB from: ${kbPath}`);
+            return fs.readFileSync(kbPath, 'utf-8');
+        }
+    }
+
+    console.log(`⚠️ No raw KB found for guild ${guildId}, using fallback`);
+    return "";
+}
+
+/**
+ * Initialize knowledge base with Godlike Intelligence
+ */
 export async function initKnowledgeBase(guildId) {
     if (!guildId) return;
     const dir = `./data/knowledge_bases/${guildId}`;
 
     try {
+        // Load Vector Store
         if (fs.existsSync(dir) && fs.existsSync(path.join(dir, "docstore.json"))) {
             const store = await FaissStore.load(
                 dir,
@@ -66,12 +115,28 @@ export async function initKnowledgeBase(guildId) {
             }));
             vectorStores.set(guildId, store);
         }
+
+        // Bootstrap Intelligence (Layer 1)
+        const rawKB = loadRawKnowledgeBase(guildId);
+        if (rawKB) {
+            const taxonomy = await bootstrapIntelligence(rawKB, guildId);
+            taxonomyStore.set(guildId, taxonomy);
+
+            // Build Hierarchical Memory (Layer 2)
+            const hierarchical = buildHierarchicalMemory(rawKB);
+            hierarchicalMemoryStore.set(guildId, hierarchical);
+            console.log(`📊 Hierarchical memory built: ${Object.keys(hierarchical).length} sections`);
+        }
+
     } catch (e) {
         console.error(`🔴 Failed to load KB for ${guildId}:`, e);
     }
 }
 
-// --- 🧠 INTELLIGENT ROUTER ---
+/**
+ * LEGACY: Old router for backward compatibility
+ * This is now replaced by intelligentRouter but kept for fallback
+ */
 export async function analyzeQuery(query, cfg) {
     try {
         const intents = cfg.ai?.intents || {};
@@ -113,78 +178,105 @@ ${Object.entries(entities).map(([k, v]) => `- ${k}: ${v.join(", ")}`).join("\n")
     }
 }
 
-export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId) {
+/**
+ * GODLIKE: Main answer function with 3-layer intelligence
+ */
+export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId, ticketId = null) {
     return limitConcurrency(async () => {
         try {
             if (!vectorStores.has(guildId)) await initKnowledgeBase(guildId);
             const vectorStore = vectorStores.get(guildId);
             if (!vectorStore) return "I am currently initializing my knowledge base. Please try again in a moment.";
 
-            // ---------------------------------------------------------
-            // STEP 1: ROUTER (Analyze Query)
-            // ---------------------------------------------------------
-            const analysis = await analyzeQuery(question, cfg);
-            console.log(`🧠 ROUTER: Intent=[${analysis.intent}] Category=[${analysis.category}] Entities=[${analysis.entities.join(", ")}]`);
-
-            // ---------------------------------------------------------
-            // STEP 2: RETRIEVAL (Search Vector DB)
-            // ---------------------------------------------------------
-            // Construct a rich search query
-            const searchQuery = `${question} ${analysis.synonyms.join(" ")} ${analysis.category} ${analysis.intent}`;
-            console.log(`🔍 SEARCH: "${searchQuery}"`);
-
-            const candidates = await vectorStore.similaritySearch(searchQuery, 15);
-
-            // Construct Context String
-            const context = candidates.map((r, i) => `
---- CHUNK ${i + 1} ---
-Source: ${r.metadata.Section || "General"}
-Content: ${r.pageContent}
-`).join("\n");
-
-            // ---------------------------------------------------------
-            // STEP 3: REASONING (Generate Answer)
-            // ---------------------------------------------------------
-            let systemPrompt = cfg.ai?.systemPrompt || PROJECT_CONFIG.ai.systemPrompt || "You are a helpful assistant.";
-
-            // 1. Inject Variables
-            systemPrompt = systemPrompt.replace(/{botName}/g, cfg.ai?.botName || "Veritas");
-            systemPrompt = systemPrompt.replace(/{projectName}/g, cfg.projectName || "Ostium");
-
-            // 2. Inject Lifecycle Rule
-            const lifecycleRule = cfg.ai?.lifecycle_rules?.[analysis.intent] || "No specific lifecycle constraints.";
-            systemPrompt = systemPrompt.replace(/{LIFECYCLE_RULE}/g, lifecycleRule);
-
-            // 3. Inject Context
-            let finalPrompt = systemPrompt;
-            if (finalPrompt.includes("{INSERT_RETRIEVED_CHUNKS_HERE}")) {
-                finalPrompt = finalPrompt.replace("{INSERT_RETRIEVED_CHUNKS_HERE}", context);
-            } else {
-                finalPrompt += `\n\n### CONTEXT\n${context}`;
+            // Get or bootstrap taxonomy
+            let taxonomy = taxonomyStore.get(guildId);
+            if (!taxonomy) {
+                const rawKB = loadRawKnowledgeBase(guildId);
+                if (rawKB) {
+                    taxonomy = await bootstrapIntelligence(rawKB, guildId);
+                    taxonomyStore.set(guildId, taxonomy);
+                }
             }
 
-            // 4. Append History & Question
-            const historyText = (memory || []).map(m => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`).join("\n");
-            finalPrompt += `\n\n### CONVERSATION HISTORY\n${historyText}\n\nUser: ${question}\nFinal Answer:`;
+            // =================================================================
+            // LAYER 1 + 2: INTELLIGENT ROUTER (Uses bootstrapped taxonomy)
+            // =================================================================
+            console.log(`\n${"═".repeat(60)}`);
+            console.log(`🧠 GODLIKE INTELLIGENCE ACTIVATED`);
+            console.log(`${"═".repeat(60)}`);
 
-            // Call Smart Model (GPT-4o)
-            const response = await getModel("gpt-4o").invoke([{ role: "user", content: finalPrompt }]);
-            let answer = response.content.trim();
+            const routerResult = await intelligentRouter(question, taxonomy);
 
-            // ---------------------------------------------------------
-            // POST-PROCESSING (Extract Final Answer)
-            // ---------------------------------------------------------
-            // If the model followed instructions, it has a <THOUGHT> block.
-            // We want to log the thought but only return the answer to the user.
-            const thoughtMatch = answer.match(/<THOUGHT>([\s\S]*?)<\/THOUGHT>/);
-            if (thoughtMatch) {
-                console.log(`🤔 THOUGHT PROCESS:\n${thoughtMatch[1].trim()}\n-------------------`);
-                // Remove the thought block from the final answer
-                answer = answer.replace(/<THOUGHT>[\s\S]*?<\/THOUGHT>/, "").trim();
+            console.log(`📍 ROUTER RESULT:`);
+            console.log(`   Intent: ${routerResult.intent} (${(routerResult.confidence * 100).toFixed(0)}%)`);
+            console.log(`   Entities: ${routerResult.entities.join(", ") || "None"}`);
+            console.log(`   Categories: ${routerResult.entityCategories?.join(", ") || "None"}`);
+            console.log(`   Missing Conditions: ${routerResult.missingConditions?.join(", ") || "None"}`);
+
+            // =================================================================
+            // LAYER 2: CONTEXTUAL RETRIEVAL (Enhanced search with all terms)
+            // =================================================================
+            const searchTerms = routerResult.searchTerms || [question];
+            const searchQuery = searchTerms.join(" ");
+            console.log(`🔍 SEARCH QUERY: "${searchQuery}"`);
+
+            const semanticChunks = await vectorStore.similaritySearch(searchQuery, 15);
+            console.log(`📚 Retrieved ${semanticChunks.length} chunks`);
+
+            // Get episodic memory for this conversation
+            const episodicSession = ticketId ? episodicMemory.getSession(ticketId) : null;
+
+            // Fuse all context layers
+            const fusedContext = fuseContext({
+                taxonomy,
+                hierarchicalMemory: hierarchicalMemoryStore.get(guildId),
+                episodicSession,
+                semanticChunks,
+                detectedIntent: routerResult.intent,
+                detectedEntities: routerResult.entities || []
+            });
+
+            // =================================================================
+            // LAYER 3: GODLIKE REASONING ENGINE
+            // =================================================================
+            const reasoningPrompt = generateReasoningPrompt({
+                botName: cfg.ai?.botName || "Veritas",
+                projectName: cfg.projectName || "Ostium",
+                taxonomy,
+                routerResult,
+                fusedContext
+            });
+
+            // Add conversation history
+            const historyText = (memory || [])
+                .map(m => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`)
+                .join("\n");
+
+            const fullPrompt = reasoningPrompt +
+                `\n\n### CONVERSATION HISTORY\n${historyText}\n\nUser: ${question}\n\nNow reason through this step by step:`;
+
+            // Call GPT-4o for reasoning
+            const response = await getModel("gpt-4o").invoke([{ role: "user", content: fullPrompt }]);
+            const rawAnswer = response.content.trim();
+
+            // Process response (extract THOUGHT, clean answer)
+            const answer = processReasoningResponse(rawAnswer);
+
+            // Update episodic memory
+            if (ticketId) {
+                episodicMemory.updateSession(ticketId, {
+                    lastIntent: routerResult.intent,
+                    mentionedEntities: [
+                        ...(episodicSession?.mentionedEntities || []),
+                        ...(routerResult.entities || [])
+                    ],
+                    unresolvedAmbiguity: routerResult.missingConditions?.length > 0
+                        ? routerResult.missingConditions.join(", ")
+                        : null
+                });
             }
 
-            // Clean up "Final Answer:" prefix if present
-            answer = answer.replace(/^Final Answer:\s*/i, "");
+            console.log(`${"═".repeat(60)}\n`);
 
             return answer;
 
@@ -193,4 +285,34 @@ Content: ${r.pageContent}
             return `I encountered an error while analyzing your request. Please try again.`;
         }
     });
+}
+
+/**
+ * Force re-bootstrap intelligence for a guild
+ * Call this when knowledge base is updated
+ */
+export async function rebootstrapIntelligence(guildId) {
+    invalidateTaxonomyCache(guildId);
+    taxonomyStore.delete(guildId);
+    hierarchicalMemoryStore.delete(guildId);
+
+    const rawKB = loadRawKnowledgeBase(guildId);
+    if (rawKB) {
+        const taxonomy = await bootstrapIntelligence(rawKB, guildId);
+        taxonomyStore.set(guildId, taxonomy);
+
+        const hierarchical = buildHierarchicalMemory(rawKB);
+        hierarchicalMemoryStore.set(guildId, hierarchical);
+
+        console.log(`🔄 Re-bootstrapped intelligence for guild ${guildId}`);
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Clear episodic memory for a ticket (call when ticket closes)
+ */
+export function clearTicketMemory(ticketId) {
+    episodicMemory.clearSession(ticketId);
 }
