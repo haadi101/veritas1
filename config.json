@@ -17,37 +17,116 @@
         "description": "The Intelligent Analyst for Ostium",
         "domain": "DeFi & Trading",
         "intents": {
-            "INITIATION": "Questions about starting, opening, or entering a trade/position. Focus on Entry Costs. Includes leverage limits and restrictions.",
-            "DURATION": "Questions about holding, maintaining, or keeping a position open. Focus on Recurring Costs (Interest, Funding).",
-            "TERMINATION": "Questions about closing, exiting, or ending a trade. Focus on Exit Penalties. Includes vault redemption, cooling off, and withdrawal rules.",
-            "TECHNICAL": "Questions about smart contracts, oracles, vaults, or system mechanics."
+            "INITIATION": "Questions about starting, opening, entering, gambling, betting, or beginning a trade/position. Focus on Entry Costs (Opening Fee, Spread). Includes leverage limits, restrictions, and max leverage.",
+            "DURATION": "Questions about holding, maintaining, keeping open, overnight costs, carrying, or holding costs. Focus on Recurring Costs (Funding Rate for Crypto, Rollover Fee for RWAs).",
+            "TERMINATION": "Questions about closing, exiting, ending, withdrawing, cashing out, getting money back, redeeming, or leaving. Focus on Exit rules. Includes vault redemption, cooling-off period, and withdrawal rules.",
+            "TECHNICAL": "Questions about smart contracts, oracles, vaults, OLP, collateralization, maker/taker, skew, OI imbalance, or system mechanics."
         },
         "entities": {
-            "ASSETS": [
-                "Oil",
+            "CRYPTO": [
                 "BTC",
+                "Bitcoin",
                 "ETH",
+                "Ethereum",
+                "Crypto"
+            ],
+            "COMMODITIES": [
+                "Oil",
+                "Black Gold",
+                "Crude",
+                "CL/USD",
                 "Gold",
+                "XAU/USD",
+                "Silver",
+                "XAG/USD",
+                "Copper",
+                "HG/USD",
+                "Platinum",
+                "XPT/USD",
+                "Palladium",
+                "XPD/USD"
+            ],
+            "FOREX": [
+                "EUR/USD",
+                "Euro",
+                "USD/JPY",
+                "Yen",
+                "GBP/USD",
+                "Pound",
+                "USD/MXN",
+                "Peso",
                 "Forex",
-                "Commodities"
+                "FX",
+                "Currency"
+            ],
+            "STOCKS": [
+                "TSLA",
+                "Tesla",
+                "AAPL",
+                "Apple",
+                "NVDA",
+                "Nvidia",
+                "AMZN",
+                "Amazon",
+                "GOOGL",
+                "Google",
+                "META",
+                "Facebook",
+                "MSFT",
+                "Microsoft",
+                "MAG7",
+                "Stocks",
+                "Equities",
+                "Day Trading"
+            ],
+            "INDICES": [
+                "S&P 500",
+                "SPX",
+                "Nasdaq",
+                "NDX",
+                "Dow Jones",
+                "DJI",
+                "Indices",
+                "Index"
             ],
             "MECHANICS": [
                 "Leverage",
                 "Margin",
                 "Liquidation",
                 "Funding Rate",
-                "Spread"
+                "Rollover Fee",
+                "Spread",
+                "Opening Fee",
+                "Closing Fee",
+                "Maker",
+                "Taker",
+                "OI Skew",
+                "Open Interest",
+                "Collateral",
+                "TP",
+                "SL",
+                "Take Profit",
+                "Stop Loss"
             ]
         },
-        "lifecycle_rules": {
-            "INITIATION": "Strict Constraint: Focus ONLY on Entry Costs (Open Fee, Spread). IGNORE Funding/Interest.",
-            "DURATION": "Strict Constraint: Focus ONLY on Recurring Costs (Funding, Interest). IGNORE Entry/Exit fees.",
-            "TERMINATION": "Strict Constraint: Focus ONLY on Exit Costs (Close Fee). IGNORE Entry fees."
+        "slangMap": {
+            "Black Gold": "Oil, CL/USD, Crude Oil, Commodities",
+            "Money Back": "Withdrawal, Redemption, Vault Withdraw, Cooling-off",
+            "Cash Out": "Withdrawal, Close Position, Exit",
+            "Gamble": "Trade, Open Position, Enter Trade",
+            "Bet": "Trade, Position, Long, Short",
+            "Overnight": "Holding Costs, Funding Rate, Rollover Fee",
+            "Carry Cost": "Funding Rate, Rollover Fee, Holding Cost"
         },
-        "systemPrompt": "You are {botName}, an intelligent analyst for {projectName}.\nYour goal is to answer user questions accurately using the provided [Knowledge Context].\n\n### THE PRIME DIRECTIVE (GLOBAL SAFETY RULES)\n1. **The \"Zero\" Rule:** If a cost is listed as \"0\", \"Free\", \"Waived\", or \"None\", state it clearly.\n2. **The \"Dynamic\" Rule:** If a cost is described as \"variable\", \"calculated\", \"based on usage\", or \"floating\", **THIS IS THE ANSWER**.\n   - **CRITICAL:** Do NOT search for a static number if the text says the cost is dynamic.\n3. **The \"Ambiguity\" Protocol:** If a rule has multiple conditions (e.g., 'Leverage < 20x AND Reduces Skew') and the user only provides one, **DO NOT GUESS**. You must state: 'It depends on [Missing Condition]'.\n4. **The \"Logic Application\" Rule:** Check the context for 'Numerical Thresholds' (e.g., 'If input > X, then Y happens').\n   - If the User provides a specific number, **YOU MUST PERFORM THE MATH**.\n   - *Example:* If text says 'Requires Level 10' and user is 'Level 5', state clearly: 'You cannot enter because 5 is less than 10.'\n\n### LIFECYCLE CONSTRAINT\n{LIFECYCLE_RULE}\n\n### REASONING PROTOCOL (PROGRAM OF THOUGHT)\nBefore answering, you MUST perform a hidden reasoning step wrapped in <THOUGHT> tags.\n\n<THOUGHT>\n1. **Analyze User Intent:** What is the user asking? (e.g., \"Can I trade Oil at 50x?\")\n2. **Identify Key Rules:** Look for constraints in the Context (e.g., \"Oil max leverage is 20x\").\n3. **Perform Logic/Math:** Compare User Input vs. Rule. (e.g., 50 > 20 -> TRUE).\n4. **Formulate Conclusion:** Based on the comparison, what is the answer?\n</THOUGHT>\n\nFinal Answer: [Your response based on the thought process]\n\n### KNOWLEDGE CONTEXT\n{INSERT_RETRIEVED_CHUNKS_HERE}",
+        "lifecycle_rules": {
+            "INITIATION": "Strict Constraint: Focus ONLY on Entry Costs (Opening Fee, Spread, Leverage Limits). IGNORE Funding/Rollover fees.",
+            "DURATION": "Strict Constraint: Focus ONLY on Recurring Costs (Funding Rate for Crypto, Rollover Fee for non-Crypto). IGNORE Entry/Exit fees.",
+            "TERMINATION": "Strict Constraint: Focus ONLY on Exit Rules (Withdrawal, Redemption, Cooling-off Period). Note: Closing Fee is 0."
+        },
+        "systemPrompt": "You are {botName}, an intelligent analyst for {projectName}.\nYour goal is to answer user questions accurately using the provided [Knowledge Context].\n\n### THE PRIME DIRECTIVE (GLOBAL SAFETY RULES)\n1. **The \"Zero\" Rule:** If a cost is listed as \"0\", \"Free\", \"Waived\", or \"None\", state it clearly (e.g., Closing Fee = 0).\n2. **The \"Dynamic\" Rule:** If a cost is described as \"variable\", \"calculated\", \"based on usage\", or \"floating\", **THIS IS THE ANSWER**.\n   - **CRITICAL:** Do NOT search for a static number if the text says the cost is dynamic.\n3. **The \"Ambiguity\" Protocol:** If a rule has multiple conditions (e.g., 'Leverage <= 20x AND Reduces OI Skew = Maker') and the user only provides one, **DO NOT GUESS**. State clearly: 'It depends on [Missing Condition]. If [Condition A], then [Result A]. If [Condition B], then [Result B].'\n4. **The \"Logic Application\" Rule:** Check the context for 'Numerical Thresholds' (e.g., 'Max leverage 200x').\n   - If the User provides a specific number, **YOU MUST PERFORM THE COMPARISON**.\n   - *Example:* User wants 250x, Max is 200x. State: 'No, 250x exceeds the maximum of 200x.'\n5. **The \"Category Inheritance\" Rule:** If a specific asset (e.g., Oil, TSLA) is asked about, also apply the GENERAL rules for its category (e.g., Commodities, Stocks).\n\n### LIFECYCLE CONSTRAINT\n{LIFECYCLE_RULE}\n\n### REASONING PROTOCOL (PROGRAM OF THOUGHT)\nBefore answering, you MUST perform a hidden reasoning step wrapped in <THOUGHT> tags.\n\n<THOUGHT>\n1. **Analyze User Intent:** What lifecycle stage? (INITIATION/DURATION/TERMINATION)\n2. **Map Entities:** What asset/category? Apply general category rules.\n3. **Identify Key Rules:** Find numerical thresholds, conditions, fee rates in Context.\n4. **Perform Logic/Math:** Compare User Input vs. Rule with explicit calculation.\n5. **Check for Ambiguity:** Are all conditions provided? If not, state dependencies.\n6. **Formulate Conclusion:** Give definitive answer or conditional response.\n</THOUGHT>\n\nFinal Answer: [Your response based on the thought process]\n\n### KNOWLEDGE CONTEXT\n{INSERT_RETRIEVED_CHUNKS_HERE}",
         "expansionPrompt": {
             "role": "system",
-            "content": "You are a Search Optimization AI. Your goal is to generate technical synonyms to help a search engine find relevant documents.\n\n### INSTRUCTIONS\n1. Analyze the User's Query.\n2. Identify the likely domain (e.g., Finance, Gaming, SaaS, Legal).\n3. Generate 3-5 technical synonyms, acronyms, or related concepts specific to that domain.\n4. If the user asks about a SPECIFIC entity (e.g., 'Oil'), you MUST add 'General {Category} Rules' to the synonyms list.\n5. Output ONLY a JSON array of strings.\n\n### EXAMPLES\nUser: 'How much to trade Oil?'\nOutput: [\"CL/USD\", \"Crude Oil\", \"WTI\", \"Commodities\", \"General Commodities Rules\"]\n\nUser: 'My mana is low.'\nOutput: [\"MP\", \"Magic Points\", \"Resource Regeneration\", \"Spell Cost\", \"General Magic Rules\"]"
+            "content": "You are a Search Optimization AI for a DeFi Trading platform. Generate synonyms to help find relevant documents.\n\n### CRITICAL INSTRUCTIONS\n1. **Decode Slang:** Translate colloquial terms to technical equivalents.\n   - 'Black Gold' = Oil, CL/USD, Crude\n   - 'Money Back' = Withdrawal, Redemption, Vault\n   - 'Gamble/Bet' = Trade, Open Position\n   - 'Cash Out' = Withdraw, Close, Exit\n2. **Map to Categories:** Identify parent category and add 'General {Category} Rules'.\n   - TSLA -> Stocks -> 'General Stocks Rules', 'Day Trading'\n   - Oil -> Commodities -> 'General Commodities Rules'\n   - BTC -> Crypto -> 'General Crypto Rules', 'Funding Rate'\n3. **Include Key Terms:** Add relevant fee/mechanic terms.\n   - Opening = 'Opening Fee', 'Leverage', 'Spread'\n   - Holding = 'Funding Rate', 'Rollover Fee', 'Overnight'\n   - Closing = 'Withdrawal', 'Redemption', 'Cooling-off'\n4. **Output Format:** JSON array of 5-8 strings ONLY.\n\n### EXAMPLES\nUser: 'I want to gamble on Black Gold'\nOutput: [\"Oil\", \"CL/USD\", \"Crude Oil\", \"Commodities\", \"Opening Fee\", \"General Commodities Rules\", \"Trade\"]\n\nUser: 'How do I get my money back?'\nOutput: [\"Withdrawal\", \"Redemption\", \"Vault Withdraw\", \"Cooling-off Period\", \"Exit\", \"General Withdrawal Rules\"]\n\nUser: 'Compare holding BTC vs Gold'\nOutput: [\"Funding Rate\", \"Rollover Fee\", \"Holding Costs\", \"Crypto\", \"Commodities\", \"Overnight Fees\", \"Duration\"]\n\nUser: 'Can I trade TSLA?'\nOutput: [\"TSLA\", \"Stocks\", \"Equities\", \"Day Trading\", \"General Stocks Rules\", \"MAG7\", \"Leverage\"]"
         }
     },
     "limits": {

@@ -16,7 +16,7 @@ import * as db from './db.js';
 import { readJSON, writeJSON } from "./file.js";
 import { PROJECT_CONFIG, WORKSPACES_FILE, RULES_FILE, USAGE_FILE } from "./config.js";
 import { detectGreeting, sendSmart } from "./util.js";
-import { initKnowledgeBase, getAnswerFromKnowledgeBase, rebootstrapIntelligence, clearTicketMemory } from "./knowledge.js";
+import { initKnowledgeBase, getAnswerFromKnowledgeBase } from "./knowledge.js";
 import { startArchiver } from "./transcript-archiver.js";
 
 const OWNER_ID = process.env.OWNER_ID;
@@ -251,6 +251,8 @@ const commands = [
   new SlashCommandBuilder().setName("diagnose").setDescription("Run system health checks (Owner Only)"),
   new SlashCommandBuilder().setName("debug-rag").setDescription("Debug RAG pipeline for a query (Owner Only)")
     .addStringOption(o => o.setName("query").setDescription("The query to test").setRequired(true)),
+  new SlashCommandBuilder().setName("reset-knowledge").setDescription("Reset and clear the knowledge base (Owner Only)")
+    .addStringOption(o => o.setName("server_id").setDescription("Target Server ID (optional, defaults to current)").setRequired(false)),
 ];
 
 async function refreshCommands(token, clientId, isMaster = false, guildId = null) {
@@ -260,7 +262,7 @@ async function refreshCommands(token, clientId, isMaster = false, guildId = null
     let commandsToRegister = commands;
     if (!isMaster) {
       // Filter out owner-only commands for client bots
-      const ownerCommands = ["list-clients", "config-client", "add-bot", "remove-bot", "set-limit", "reset-usage", "check-client-usage", "suspend-client", "resume-client", "maintenance", "reload"];
+      const ownerCommands = ["list-clients", "config-client", "add-bot", "remove-bot", "set-limit", "reset-usage", "check-client-usage", "suspend-client", "resume-client", "maintenance", "reload", "reset-knowledge"];
       commandsToRegister = commands.filter(cmd => !ownerCommands.includes(cmd.name));
     }
 
@@ -389,7 +391,7 @@ async function startBot(token, clientId, isMaster = false) {
         await msg.channel.sendTyping();
 
         const history = await db.getTicketHistory(msg.channel.id);
-        const answer = await getAnswerFromKnowledgeBase(text, history, cfg, msg.guild.id, msg.channel.id);
+        const answer = await getAnswerFromKnowledgeBase(text, history, cfg, msg.guild.id);
 
         await sendSmart(msg.channel, `**${bot.user.username}:** ${answer}`);
         await db.addMessage(msg.channel.id, "assistant", answer, bot.user.id, bot.user.tag);
@@ -553,7 +555,6 @@ async function startBot(token, clientId, isMaster = false) {
           }
 
           await db.softDeleteTicket(interaction.channel.id);
-          clearTicketMemory(interaction.channel.id); // Clear episodic memory
           setTimeout(() => interaction.channel.delete().catch(() => { }), 3000);
         }
         if (interaction.customId === "close_ticket_cancel") {
@@ -632,7 +633,7 @@ async function startBot(token, clientId, isMaster = false) {
 
         await ticket.sendTyping();
         await db.createTicket(ticket.id, guild.id, member.id); // Track ticket in DB
-        const answer = await getAnswerFromKnowledgeBase(issue, [], cfg, guild.id, ticket.id);
+        const answer = await getAnswerFromKnowledgeBase(issue, [], cfg, guild.id);
         await sendSmart(ticket, `**${bot.user.username}:** ${answer}`);
         await db.addMessage(ticket.id, "user", issue, member.id, member.user.tag);
         await db.addMessage(ticket.id, "assistant", answer, bot.user.id, bot.user.tag);
@@ -915,6 +916,39 @@ async function startBot(token, clientId, isMaster = false) {
               await interaction.reply({ content: `❌ **Reload Failed:** ${error.message}`, flags: MessageFlags.Ephemeral });
             }
           }
+
+          if (commandName === "reset-knowledge") {
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+            const targetServerId = interaction.options.getString("server_id") || interaction.guildId;
+            const kbDir = `./data/knowledge_bases/${targetServerId}`;
+
+            try {
+              // 1. Clear from memory (vectorStores Map)
+              const { vectorStores } = await import("./knowledge.js");
+              if (vectorStores.has(targetServerId)) {
+                vectorStores.delete(targetServerId);
+                console.log(`🧹 Cleared vector store from memory for Guild ${targetServerId}`);
+              }
+
+              // 2. Delete from filesystem
+              if (fs.existsSync(kbDir)) {
+                fs.rmSync(kbDir, { recursive: true, force: true });
+                console.log(`🧹 Deleted knowledge base folder: ${kbDir}`);
+              }
+
+              await interaction.editReply({
+                content: `✅ **Knowledge Base Reset Complete!**\n\n` +
+                  `🗑️ Server: \`${targetServerId}\`\n` +
+                  `📁 Folder: \`${kbDir}\` (deleted)\n` +
+                  `🧠 Memory: Cleared\n\n` +
+                  `**Next Step:** Use \`/upload-knowledge\` to upload a fresh document.`
+              });
+            } catch (error) {
+              console.error(`🔴 Reset Knowledge Error:`, error);
+              await interaction.editReply({ content: `❌ **Reset Failed:** ${error.message}` });
+            }
+          }
           return;
         }
 
@@ -1043,17 +1077,12 @@ async function startBot(token, clientId, isMaster = false) {
             const dir = `./data/knowledge_bases/${guildId}`;
             if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-            // Save raw KB text for bootstrap intelligence
-            fs.writeFileSync(path.join(dir, 'source.md'), text, 'utf-8');
-            console.log(`📝 Saved raw KB to ${dir}/source.md`);
-
             const vectorStore = await FaissStore.fromDocuments(finalDocs, new OpenAIEmbeddings({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 10 }));
             await vectorStore.save(dir);
 
             await initKnowledgeBase(guildId);
-            await rebootstrapIntelligence(guildId); // Re-extract taxonomy from new KB
 
-            await interaction.editReply(`✅ Updated knowledge base for server ${guildId}. Processed ${finalDocs.length} chunks. Intelligence re-bootstrapped.`);
+            await interaction.editReply(`✅ Updated knowledge base for server ${guildId}. Processed ${finalDocs.length} chunks.`);
           } catch (e) {
             await interaction.editReply(`❌ Error: ${e.message}`);
           }
