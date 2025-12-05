@@ -80,6 +80,113 @@ export async function initKnowledgeBase(guildId) {
     }
 }
 
+// --- 🧠 AUTO-CONFIG GENERATION ---
+/**
+ * Analyzes uploaded document and auto-generates per-server AI config
+ * Extracts: domain, intents, entities, slangMap
+ */
+export async function generateAutoConfig(text, guildId) {
+    console.log(`🧠 Auto-generating config for Guild ${guildId}...`);
+
+    // Take a sample of the document (first 15000 chars to stay within token limits)
+    const sample = text.substring(0, 15000);
+
+    const prompt = `You are an AI Configuration Generator. Analyze this document and extract the key elements needed for an AI assistant.
+
+### DOCUMENT SAMPLE:
+${sample}
+
+### YOUR TASK:
+1. Identify the DOMAIN (e.g., "Gaming & RPG", "DeFi & Trading", "SaaS & Software", "Legal", etc.)
+2. Extract 3-5 main INTENTS (what users typically ask about)
+3. Identify KEY ENTITIES grouped by category
+4. Find SLANG TERMS and their technical equivalents
+
+### OUTPUT FORMAT (JSON ONLY):
+{
+  "domain": "The domain/industry this document is about",
+  "projectName": "The name of the project/product (if identifiable)",
+  "intents": {
+    "INTENT_NAME": "Description of what this intent covers",
+    "ANOTHER_INTENT": "Description..."
+  },
+  "entities": {
+    "CATEGORY1": ["Entity1", "Entity2", "Entity3"],
+    "CATEGORY2": ["EntityA", "EntityB"]
+  },
+  "slangMap": {
+    "Slang Term": "Technical Equivalent, Related Terms",
+    "Another Slang": "Its Meaning"
+  },
+  "lifecycle_rules": {
+    "INTENT_NAME": "What to focus on and what to ignore for this intent"
+  }
+}
+
+### GUIDELINES:
+- Intents should be UPPERCASE (e.g., TRADING, COMBAT, BILLING)
+- Entity categories should be UPPERCASE (e.g., ASSETS, CHARACTERS, PLANS)
+- Include at least 3-5 entities per category
+- SlangMap should include common abbreviations and colloquial terms
+- Be specific to the domain of the document
+
+Output ONLY valid JSON, no explanations.`;
+
+    try {
+        const response = await getModel("gpt-4o-mini").invoke([{ role: "user", content: prompt }]);
+        const content = response.content.trim();
+
+        // Extract JSON from response
+        const jsonMatch = content.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+            const config = JSON.parse(jsonMatch[0]);
+
+            // Validate required fields exist
+            if (!config.intents || !config.entities) {
+                throw new Error("Missing required fields in generated config");
+            }
+
+            console.log(`✅ Auto-config generated:`);
+            console.log(`   Domain: ${config.domain}`);
+            console.log(`   Intents: ${Object.keys(config.intents).join(", ")}`);
+            console.log(`   Entity Categories: ${Object.keys(config.entities).join(", ")}`);
+            console.log(`   Slang Terms: ${Object.keys(config.slangMap || {}).length}`);
+
+            // Save to per-server config file
+            const configDir = `./data/knowledge_bases/${guildId}`;
+            if (!fs.existsSync(configDir)) fs.mkdirSync(configDir, { recursive: true });
+            fs.writeFileSync(
+                path.join(configDir, "ai_config.json"),
+                JSON.stringify(config, null, 2)
+            );
+
+            return config;
+        } else {
+            throw new Error("Could not parse JSON from response");
+        }
+    } catch (error) {
+        console.error(`⚠️ Auto-config generation failed:`, error.message);
+        return null; // Will fallback to global config
+    }
+}
+
+/**
+ * Load per-server AI config if it exists
+ */
+export function loadServerConfig(guildId) {
+    const configPath = `./data/knowledge_bases/${guildId}/ai_config.json`;
+    if (fs.existsSync(configPath)) {
+        try {
+            const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+            console.log(`📂 Loaded per-server AI config for Guild ${guildId}`);
+            return config;
+        } catch (e) {
+            console.error(`⚠️ Failed to load per-server config:`, e.message);
+        }
+    }
+    return null;
+}
+
 // --- 🧠 STEP 1: INTELLIGENT ROUTER ---
 export async function analyzeQuery(query, cfg) {
     try {
@@ -146,6 +253,26 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
             if (!vectorStores.has(guildId)) await initKnowledgeBase(guildId);
             const vectorStore = vectorStores.get(guildId);
             if (!vectorStore) return "I am currently initializing my knowledge base. Please try again in a moment.";
+
+            // ---------------------------------------------------------
+            // MERGE PER-SERVER CONFIG (if exists)
+            // ---------------------------------------------------------
+            const serverConfig = loadServerConfig(guildId);
+            if (serverConfig) {
+                // Merge per-server AI config into cfg (per-server overrides global)
+                cfg = {
+                    ...cfg,
+                    ai: {
+                        ...cfg.ai,
+                        intents: serverConfig.intents || cfg.ai?.intents,
+                        entities: serverConfig.entities || cfg.ai?.entities,
+                        slangMap: serverConfig.slangMap || cfg.ai?.slangMap,
+                        lifecycle_rules: serverConfig.lifecycle_rules || cfg.ai?.lifecycle_rules,
+                        domain: serverConfig.domain || cfg.ai?.domain,
+                    },
+                    projectName: serverConfig.projectName || cfg.projectName,
+                };
+            }
 
             // ---------------------------------------------------------
             // STEP 1: ROUTER (Analyze Query)

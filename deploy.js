@@ -16,7 +16,7 @@ import * as db from './db.js';
 import { readJSON, writeJSON } from "./file.js";
 import { PROJECT_CONFIG, WORKSPACES_FILE, RULES_FILE, USAGE_FILE } from "./config.js";
 import { detectGreeting, sendSmart } from "./util.js";
-import { initKnowledgeBase, getAnswerFromKnowledgeBase } from "./knowledge.js";
+import { initKnowledgeBase, getAnswerFromKnowledgeBase, generateAutoConfig, loadServerConfig } from "./knowledge.js";
 import { startArchiver } from "./transcript-archiver.js";
 
 const OWNER_ID = process.env.OWNER_ID;
@@ -1040,7 +1040,33 @@ async function startBot(token, clientId, isMaster = false) {
 
             await initKnowledgeBase(guildId);
 
-            await interaction.editReply(`✅ Knowledge base updated for server ${guildId}.\n📊 Created ${finalDocs.length} chunks from ${Math.round(text.length / 1024)}KB of text.`);
+            // 🧠 AUTO-GENERATE CONFIG FROM DOCUMENT
+            await interaction.editReply(`📊 Created ${finalDocs.length} chunks. Now analyzing document...`);
+
+            const autoConfig = await generateAutoConfig(text, guildId);
+
+            if (autoConfig) {
+              const intentsCount = Object.keys(autoConfig.intents || {}).length;
+              const entitiesCount = Object.values(autoConfig.entities || {}).flat().length;
+              const slangCount = Object.keys(autoConfig.slangMap || {}).length;
+
+              await interaction.editReply(
+                `✅ **Knowledge Base Ready for ${guildId}**\n\n` +
+                `📊 **Chunks:** ${finalDocs.length} (from ${Math.round(text.length / 1024)}KB)\n\n` +
+                `🧠 **Auto-Detected Config:**\n` +
+                `> 📌 **Domain:** ${autoConfig.domain || "General"}\n` +
+                `> 📋 **Intents:** ${Object.keys(autoConfig.intents || {}).join(", ") || "None"}\n` +
+                `> 🏷️ **Entities:** ${entitiesCount} found\n` +
+                `> 🗣️ **Slang Terms:** ${slangCount} mapped\n\n` +
+                `✅ Ready to answer questions!`
+              );
+            } else {
+              await interaction.editReply(
+                `✅ **Knowledge Base Updated for ${guildId}**\n\n` +
+                `📊 Created ${finalDocs.length} chunks from ${Math.round(text.length / 1024)}KB of text.\n\n` +
+                `⚠️ Auto-config generation failed. Using global config.json settings.`
+              );
+            }
           } catch (e) {
             await interaction.editReply(`❌ Error: ${e.message}`);
           }
