@@ -1010,79 +1010,37 @@ async function startBot(token, clientId, isMaster = false) {
               text = Buffer.from(buffer).toString("utf-8");
             }
 
-            // Use Custom SimpleMarkdownSplitter for Semantic Chunking
-            class SimpleMarkdownSplitter {
-              async splitText(text) {
-                const docs = [];
-                const lines = text.split("\n");
-
-                let h1 = "General";
-                let h2 = "";
-                let h3 = "";
-
-                let currentBuffer = [];
-
-                const flush = () => {
-                  if (currentBuffer.length === 0) return;
-
-                  const content = currentBuffer.join("\n").trim();
-                  if (content.length > 0) {
-                    // Construct hierarchical section name
-                    let sectionName = h1;
-                    if (h2) sectionName += ` > ${h2}`;
-                    if (h3) sectionName += ` > ${h3}`;
-
-                    docs.push(new Document({
-                      pageContent: content,
-                      metadata: { Section: sectionName }
-                    }));
-                  }
-                  currentBuffer = [];
-                };
-
-                for (const line of lines) {
-                  if (line.startsWith("# ")) {
-                    flush();
-                    h1 = line.replace("# ", "").trim();
-                    h2 = ""; // Reset sub-headers
-                    h3 = "";
-                  } else if (line.startsWith("## ")) {
-                    flush();
-                    h2 = line.replace("## ", "").trim();
-                    h3 = ""; // Reset sub-header
-                  } else if (line.startsWith("### ")) {
-                    flush();
-                    h3 = line.replace("### ", "").trim();
-                  } else {
-                    currentBuffer.push(line);
-                  }
-                }
-
-                flush(); // Final flush
-                return docs;
-              }
-            }
-
-            const markdownSplitter = new SimpleMarkdownSplitter();
-            const headerDocs = await markdownSplitter.splitText(text);
-
-            // Recursive Splitting for large sections (Child Chunks)
-            const childSplitter = new RecursiveCharacterTextSplitter({
-              chunkSize: 1000,
-              chunkOverlap: 200,
+            // Simple chunking - works with ANY text file (no markdown headers needed)
+            const splitter = new RecursiveCharacterTextSplitter({
+              chunkSize: 1500,      // Bigger chunks = more context
+              chunkOverlap: 300,    // Good overlap to not lose info at boundaries
+              separators: ["\n\n", "\n", ". ", " ", ""], // Split by paragraphs first
             });
 
-            const finalDocs = await childSplitter.splitDocuments(headerDocs);
+            const docs = await splitter.createDocuments([text]);
+
+            // Add simple metadata
+            const finalDocs = docs.map((doc, i) => new Document({
+              pageContent: doc.pageContent,
+              metadata: { chunk: i + 1, total: docs.length }
+            }));
 
             const dir = `./data/knowledge_bases/${guildId}`;
             if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-            const vectorStore = await FaissStore.fromDocuments(finalDocs, new OpenAIEmbeddings({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 10 }));
+            // Save raw source for future use
+            fs.writeFileSync(path.join(dir, "source.txt"), text);
+
+            const vectorStore = await FaissStore.fromDocuments(finalDocs, new OpenAIEmbeddings({
+              apiKey: process.env.OPENAI_API_KEY,
+              model: "text-embedding-3-small",
+              maxRetries: 10
+            }));
             await vectorStore.save(dir);
 
             await initKnowledgeBase(guildId);
 
-            await interaction.editReply(`✅ Updated knowledge base for server ${guildId}. Processed ${finalDocs.length} chunks.`);
+            await interaction.editReply(`✅ Knowledge base updated for server ${guildId}.\n📊 Created ${finalDocs.length} chunks from ${Math.round(text.length / 1024)}KB of text.`);
           } catch (e) {
             await interaction.editReply(`❌ Error: ${e.message}`);
           }
