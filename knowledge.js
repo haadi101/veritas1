@@ -192,10 +192,37 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId,
             let taxonomy = taxonomyStore.get(guildId);
             if (!taxonomy) {
                 const rawKB = loadRawKnowledgeBase(guildId);
-                if (rawKB) {
+                if (rawKB && rawKB.length > 100) {
+                    console.log(`🔄 Bootstrapping intelligence from raw KB (${rawKB.length} chars)...`);
                     taxonomy = await bootstrapIntelligence(rawKB, guildId);
                     taxonomyStore.set(guildId, taxonomy);
+                } else {
+                    // Fallback: Try to reconstruct from vector store chunks
+                    console.log(`⚠️ No raw KB found, trying to reconstruct from vector store...`);
+                    try {
+                        const allChunks = await vectorStore.similaritySearch("", 50);
+                        if (allChunks.length > 0) {
+                            const reconstructedKB = allChunks.map(c => c.pageContent).join("\n\n");
+                            console.log(`🔧 Reconstructed KB from ${allChunks.length} chunks`);
+                            taxonomy = await bootstrapIntelligence(reconstructedKB, guildId);
+                            taxonomyStore.set(guildId, taxonomy);
+                        }
+                    } catch (e) {
+                        console.log(`⚠️ Vector store reconstruction failed: ${e.message}`);
+                    }
                 }
+            }
+
+            // Ultimate fallback: Use config.json intents if still no taxonomy
+            if (!taxonomy || Object.keys(taxonomy.intents || {}).length === 0) {
+                console.log(`⚠️ Using config.json fallback for intents`);
+                taxonomy = {
+                    intents: cfg.ai?.intents || {},
+                    entities: cfg.ai?.entities || {},
+                    lifecycle: cfg.ai?.lifecycle_rules || {},
+                    conditionalRules: [],
+                    thresholds: []
+                };
             }
 
             // =================================================================
@@ -203,6 +230,7 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId,
             // =================================================================
             console.log(`\n${"═".repeat(60)}`);
             console.log(`🧠 GODLIKE INTELLIGENCE ACTIVATED`);
+            console.log(`   Taxonomy: ${Object.keys(taxonomy.intents || {}).length} intents, ${(taxonomy.thresholds || []).length} thresholds`);
             console.log(`${"═".repeat(60)}`);
 
             const routerResult = await intelligentRouter(question, taxonomy);

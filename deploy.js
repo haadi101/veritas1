@@ -1043,6 +1043,10 @@ async function startBot(token, clientId, isMaster = false) {
             const dir = `./data/knowledge_bases/${guildId}`;
             if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
+            // Save raw KB text for bootstrap intelligence
+            fs.writeFileSync(path.join(dir, 'source.md'), text, 'utf-8');
+            console.log(`📝 Saved raw KB to ${dir}/source.md`);
+
             const vectorStore = await FaissStore.fromDocuments(finalDocs, new OpenAIEmbeddings({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 10 }));
             await vectorStore.save(dir);
 

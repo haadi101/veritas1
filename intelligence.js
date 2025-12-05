@@ -54,24 +54,32 @@ ${knowledgeBaseContent.slice(0, 50000)}
 Extract the following in a domain-agnostic way:
 
 1. **INTENT_TAXONOMY**: What types of questions can users ask? Infer from content.
-   - Look for sections like "Opening", "Closing", "Fees", etc.
-   - Create generic intent categories
+   - Look for sections like "Opening", "Closing", "Fees", "Withdrawal", "Deposit", etc.
+   - Create generic intent categories (e.g., OPENING_TRADE, CLOSING_TRADE, FEES, WITHDRAWAL, TECHNICAL)
    
 2. **ENTITY_GRAPH**: What key entities exist and how do they relate?
-   - Look for nouns that appear frequently
+   - Look for asset types, fee types, order types
    - Map relationships between them
    
 3. **LIFECYCLE_STATES**: What temporal/logical states exist?
-   - Look for "before/during/after" patterns
+   - Look for "before/during/after" patterns (e.g., before trade, during trade, after trade)
    - Create state definitions with what to include/exclude
 
-4. **CONDITIONAL_RULES**: What if/then logic exists in the text?
-   - Look for "If X then Y" patterns
-   - Extract conditions and outcomes
+4. **CONDITIONAL_RULES**: What if/then logic exists in the text? THIS IS CRITICAL!
+   - Look for rules like "If leverage > X then Y fee applies"
+   - Look for Maker/Taker conditions (e.g., "reduces skew", "increases skew")
+   - Look for eligibility conditions (e.g., "requires X to do Y")
+   - Extract ALL conditions and outcomes mentioned
 
 5. **NUMERICAL_THRESHOLDS**: What limits/caps/ranges are mentioned?
-   - Look for numbers with comparison words (max, min, up to, etc.)
-   - Extract entity, threshold value, and comparison type
+   - Maximum leverage, minimum collateral, fee percentages
+   - Look for numbers with comparison words (max, min, up to, at least, etc.)
+
+### EXAMPLES OF CONDITIONAL RULES TO EXTRACT
+- "If leverage <= 20x AND trade reduces Open Interest skew, then Maker fee applies"
+- "If leverage > 20x, then Taker fee applies"
+- "Withdrawal requires cooling-off period of X epochs"
+- "Maximum leverage is 200x for most assets, 100x for stocks"
 
 ### OUTPUT FORMAT (JSON ONLY)
 {
