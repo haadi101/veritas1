@@ -654,7 +654,7 @@ async function startBot(token, clientId, isMaster = false) {
       if (interaction.isChatInputCommand()) {
         const { commandName } = interaction;
 
-        if (["list-clients", "config-client", "add-bot", "remove-bot", "set-limit", "reset-usage", "check-client-usage", "suspend-client", "resume-client", "maintenance", "reload"].includes(commandName)) {
+        if (["list-clients", "config-client", "add-bot", "remove-bot", "set-limit", "reset-usage", "check-client-usage", "suspend-client", "resume-client", "maintenance", "reload", "reset-knowledge"].includes(commandName)) {
           if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
 
           if (commandName === "list-clients") {
