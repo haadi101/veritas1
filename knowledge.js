@@ -49,8 +49,55 @@ function evictOldStores() {
 
 let model;
 
+// --- ⏱️ PER-USER RATE LIMITING ---
+const RATE_LIMIT_QUERIES = 10;      // Max queries per user
+const RATE_LIMIT_WINDOW_MS = 60000; // Per 1 minute window
+const userQueryTimes = new Map();   // Map<UserId, Array<timestamp>>
+
+/**
+ * Check if user is rate limited
+ * @returns {object} { allowed: boolean, remaining: number, resetIn: number }
+ */
+export function checkRateLimit(userId) {
+    const now = Date.now();
+    const times = userQueryTimes.get(userId) || [];
+
+    // Filter to only recent queries within the window
+    const recentTimes = times.filter(t => now - t < RATE_LIMIT_WINDOW_MS);
+
+    if (recentTimes.length >= RATE_LIMIT_QUERIES) {
+        // Rate limited - calculate when they can query again
+        const oldestQuery = Math.min(...recentTimes);
+        const resetIn = Math.ceil((oldestQuery + RATE_LIMIT_WINDOW_MS - now) / 1000);
+        return { allowed: false, remaining: 0, resetIn };
+    }
+
+    // Allowed - add this query time
+    recentTimes.push(now);
+    userQueryTimes.set(userId, recentTimes);
+
+    return {
+        allowed: true,
+        remaining: RATE_LIMIT_QUERIES - recentTimes.length,
+        resetIn: 0
+    };
+}
+
+// Cleanup old rate limit entries every 5 minutes
+setInterval(() => {
+    const now = Date.now();
+    for (const [userId, times] of userQueryTimes.entries()) {
+        const recentTimes = times.filter(t => now - t < RATE_LIMIT_WINDOW_MS);
+        if (recentTimes.length === 0) {
+            userQueryTimes.delete(userId);
+        } else {
+            userQueryTimes.set(userId, recentTimes);
+        }
+    }
+}, 5 * 60 * 1000);
+
 // Simple Concurrency Limiter
-const MAX_CONCURRENT_REQUESTS = 5;
+const MAX_CONCURRENT_REQUESTS = 10; // Increased for scale
 let activeRequests = 0;
 const requestQueue = [];
 

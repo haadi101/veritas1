@@ -16,7 +16,7 @@ import * as db from './db.js';
 import { readJSON, writeJSON } from "./file.js";
 import { PROJECT_CONFIG, WORKSPACES_FILE, RULES_FILE, USAGE_FILE } from "./config.js";
 import { detectGreeting, sendSmart } from "./util.js";
-import { initKnowledgeBase, getAnswerFromKnowledgeBase, generateAutoConfig, loadServerConfig } from "./knowledge.js";
+import { initKnowledgeBase, getAnswerFromKnowledgeBase, generateAutoConfig, loadServerConfig, checkRateLimit } from "./knowledge.js";
 import { startArchiver } from "./transcript-archiver.js";
 
 const OWNER_ID = process.env.OWNER_ID;
@@ -386,9 +386,6 @@ async function startBot(token, clientId, isMaster = false) {
         }
 
         await msg.channel.sendTyping();
-
-        const history = await db.getTicketHistory(msg.channel.id);
-        const answer = await getAnswerFromKnowledgeBase(text, history, cfg, msg.guild.id);
 
         await sendSmart(msg.channel, `**${bot.user.username}:** ${answer}`);
         await db.addMessage(msg.channel.id, "assistant", answer, bot.user.id, bot.user.tag);
