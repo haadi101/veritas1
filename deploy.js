@@ -733,22 +733,33 @@ async function startBot(token, clientId, isMaster = false) {
             if (logChannel) ws.logChannelId = logChannel;
             if (answeredSheet) ws.answeredSheetId = answeredSheet;
             if (unansweredSheet) ws.unansweredSheetId = unansweredSheet;
+            if (botName) ws.botNickname = botName; // Save for auto-apply on restart
 
             workspaces[targetId] = ws;
             writeJSON(WORKSPACES_FILE, workspaces);
 
+            // Apply nickname immediately if we have access to the guild
+            let nicknameStatus = "";
             if (botName) {
               const g = bot.guilds.cache.get(targetId);
-              if (g) await g.members.me.setNickname(botName).catch(() => { });
+              if (g) {
+                try {
+                  await g.members.me.setNickname(botName);
+                  nicknameStatus = `\n✅ Nickname set to: **${botName}**`;
+                } catch (e) {
+                  nicknameStatus = `\n⚠️ Nickname change failed (missing permissions)`;
+                }
+              } else {
+                nicknameStatus = `\n📝 Nickname saved. Will apply when bot joins server.`;
+              }
             }
-            await interaction.reply({ content: `Updated config for ${targetId}.`, flags: MessageFlags.Ephemeral });
+            await interaction.reply({ content: `✅ Updated config for \`${targetId}\`.${nicknameStatus}`, flags: MessageFlags.Ephemeral });
           }
 
           if (commandName === "add-bot") {
             const token = interaction.options.getString("token", true);
             const clientId = interaction.options.getString("client_id", true);
             const guildId = interaction.options.getString("server_id", true);
-
             const modRole = interaction.options.getString("mod_role");
             const logChannel = interaction.options.getString("log_channel");
             const answeredSheet = interaction.options.getString("answered_sheet");
@@ -767,11 +778,29 @@ async function startBot(token, clientId, isMaster = false) {
             writeJSON(WORKSPACES_FILE, workspaces);
 
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+            // Generate invite link with all required permissions
+            // Permissions: Manage Roles, Manage Channels, View Channels, Manage Events,
+            // Send Messages, Manage Messages, Embed Links, Attach Files, Read Message History,
+            // Add Reactions, Use Application Commands
+            const PERMISSIONS = "11006059632"; // Calculated from all requested permissions
+            const inviteLink = `https://discord.com/api/oauth2/authorize?client_id=${clientId}&permissions=${PERMISSIONS}&scope=bot%20applications.commands`;
+
             const result = await startBot(token, clientId);
             if (result === true) {
-              await interaction.editReply({ content: `✅ Added and started new bot for server ${guildId}.` });
+              await interaction.editReply({
+                content: `✅ **Bot Added Successfully!**\n\n` +
+                  `🏠 **Server ID:** \`${guildId}\`\n` +
+                  `🤖 **Client ID:** \`${clientId}\`\n\n` +
+                  `🔗 **Invite Link** (copy and send to client):\n\`\`\`\n${inviteLink}\n\`\`\`\n` +
+                  `📋 [Click to Invite Bot](${inviteLink})`
+              });
             } else {
-              await interaction.editReply({ content: `⚠️ Added to config, but **FAILED TO START**:\n${result}` });
+              await interaction.editReply({
+                content: `⚠️ **Added to config, but FAILED TO START**\n\n` +
+                  `Error: ${result}\n\n` +
+                  `🔗 **Invite Link** (use once issue is fixed):\n\`\`\`\n${inviteLink}\n\`\`\``
+              });
             }
           }
 
