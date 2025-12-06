@@ -250,6 +250,9 @@ const commands = [
   new SlashCommandBuilder().setName("reload").setDescription("Reload all configuration files (Owner Only)"),
   new SlashCommandBuilder().setName("reset-knowledge").setDescription("Reset and clear the knowledge base (Owner Only)")
     .addStringOption(o => o.setName("server_id").setDescription("Target Server ID (optional, defaults to current)").setRequired(false)),
+  new SlashCommandBuilder().setName("clear-commands").setDescription("Clear duplicate slash commands (Owner Only)")
+    .addStringOption(o => o.setName("server_id").setDescription("Target Server ID to clear commands").setRequired(false))
+    .addBooleanOption(o => o.setName("global").setDescription("Clear global commands too").setRequired(false)),
 ];
 
 async function refreshCommands(token, clientId, isMaster = false, guildId = null) {
@@ -386,6 +389,16 @@ async function startBot(token, clientId, isMaster = false) {
         }
 
         await msg.channel.sendTyping();
+
+        // ⏱️ Check per-user rate limit
+        const rateCheck = checkRateLimit(msg.author.id);
+        if (!rateCheck.allowed) {
+          await sendSmart(msg.channel, `⏱️ **Slow down!** You've reached the query limit (10/minute). Try again in ${rateCheck.resetIn} seconds.`);
+          return;
+        }
+
+        const history = await db.getTicketHistory(msg.channel.id);
+        const answer = await getAnswerFromKnowledgeBase(text, history, cfg, msg.guild.id);
 
         await sendSmart(msg.channel, `**${bot.user.username}:** ${answer}`);
         await db.addMessage(msg.channel.id, "assistant", answer, bot.user.id, bot.user.tag);
@@ -648,7 +661,7 @@ async function startBot(token, clientId, isMaster = false) {
       if (interaction.isChatInputCommand()) {
         const { commandName } = interaction;
 
-        if (["list-clients", "config-client", "add-bot", "remove-bot", "set-limit", "reset-usage", "check-client-usage", "suspend-client", "resume-client", "maintenance", "reload", "reset-knowledge"].includes(commandName)) {
+        if (["list-clients", "config-client", "add-bot", "remove-bot", "set-limit", "reset-usage", "check-client-usage", "suspend-client", "resume-client", "maintenance", "reload", "reset-knowledge", "clear-commands"].includes(commandName)) {
           if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
 
           if (commandName === "list-clients") {
