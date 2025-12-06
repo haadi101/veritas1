@@ -248,9 +248,6 @@ const commands = [
     .addBooleanOption(o => o.setName("enabled").setDescription("Enable maintenance mode").setRequired(true))
     .addStringOption(o => o.setName("message").setDescription("Custom maintenance message")),
   new SlashCommandBuilder().setName("reload").setDescription("Reload all configuration files (Owner Only)"),
-  new SlashCommandBuilder().setName("diagnose").setDescription("Run system health checks (Owner Only)"),
-  new SlashCommandBuilder().setName("debug-rag").setDescription("Debug RAG pipeline for a query (Owner Only)")
-    .addStringOption(o => o.setName("query").setDescription("The query to test").setRequired(true)),
   new SlashCommandBuilder().setName("reset-knowledge").setDescription("Reset and clear the knowledge base (Owner Only)")
     .addStringOption(o => o.setName("server_id").setDescription("Target Server ID (optional, defaults to current)").setRequired(false)),
 ];
