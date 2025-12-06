@@ -14,7 +14,39 @@ import { PROJECT_CONFIG } from "./config.js";
 import fs from "fs";
 import path from "path";
 
+// --- 🧠 LRU VECTOR STORE CACHE ---
+// Limits memory by evicting least recently used stores
+const MAX_CACHED_STORES = 20; // Max stores in memory at once
 export const vectorStores = new Map(); // Map<GuildID, VectorStore>
+const storeAccessTimes = new Map(); // Map<GuildID, timestamp> for LRU tracking
+
+/**
+ * Track access time for LRU eviction
+ */
+function touchStore(guildId) {
+    storeAccessTimes.set(guildId, Date.now());
+}
+
+/**
+ * Evict least recently used stores if over limit
+ */
+function evictOldStores() {
+    if (vectorStores.size <= MAX_CACHED_STORES) return;
+
+    // Sort by access time (oldest first)
+    const sorted = [...storeAccessTimes.entries()]
+        .sort((a, b) => a[1] - b[1]);
+
+    // Evict until under limit
+    const toEvict = vectorStores.size - MAX_CACHED_STORES;
+    for (let i = 0; i < toEvict && i < sorted.length; i++) {
+        const [guildId] = sorted[i];
+        vectorStores.delete(guildId);
+        storeAccessTimes.delete(guildId);
+        console.log(`🧹 LRU: Evicted vector store for Guild ${guildId} (memory optimization)`);
+    }
+}
+
 let model;
 
 // Simple Concurrency Limiter
@@ -104,6 +136,9 @@ export async function initKnowledgeBase(guildId) {
     const dir = `./data/knowledge_bases/${guildId}`;
 
     try {
+        // Evict old stores before loading new one (LRU memory management)
+        evictOldStores();
+
         if (fs.existsSync(dir) && fs.existsSync(path.join(dir, "docstore.json"))) {
             const store = await FaissStore.load(
                 dir,
@@ -114,7 +149,8 @@ export async function initKnowledgeBase(guildId) {
                 })
             );
             vectorStores.set(guildId, store);
-            console.log(`✅ Knowledge base loaded for Guild ${guildId}. Path: ${dir}`);
+            touchStore(guildId); // Track for LRU
+            console.log(`✅ Knowledge base loaded for Guild ${guildId}. (${vectorStores.size}/${MAX_CACHED_STORES} in memory)`);
         } else {
             console.log(`⚠️ No knowledge base found for Guild ${guildId} at ${dir}. Creating empty one.`);
             const docs = [new Document({ pageContent: "Initial knowledge base." })];
@@ -124,6 +160,7 @@ export async function initKnowledgeBase(guildId) {
                 maxRetries: 10
             }));
             vectorStores.set(guildId, store);
+            touchStore(guildId); // Track for LRU
         }
     } catch (e) {
         console.error(`🔴 Failed to load KB for ${guildId}:`, e);
@@ -303,6 +340,9 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
             if (!vectorStores.has(guildId)) await initKnowledgeBase(guildId);
             const vectorStore = vectorStores.get(guildId);
             if (!vectorStore) return "I am currently initializing my knowledge base. Please try again in a moment.";
+
+            // Update LRU access time
+            touchStore(guildId);
 
             // ---------------------------------------------------------
             // 🛡️ PROMPT INJECTION GUARD
