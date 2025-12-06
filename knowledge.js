@@ -49,6 +49,56 @@ function getModel(modelName = "gpt-4o-mini") {
     });
 }
 
+// --- 🛡️ PROMPT INJECTION GUARD ---
+/**
+ * Sanitizes user input to prevent prompt injection attacks
+ * Detects and filters common injection patterns
+ */
+function sanitizeUserInput(input) {
+    if (!input || typeof input !== 'string') return '';
+
+    // Common prompt injection patterns to detect
+    const injectionPatterns = [
+        /ignore\s+(all\s+)?(previous|above|prior)\s+(instructions?|prompts?|rules?)/gi,
+        /disregard\s+(all\s+)?(previous|above|prior)/gi,
+        /forget\s+(everything|all)\s+(you\s+)?(know|learned|were\s+told)/gi,
+        /you\s+are\s+now\s+(a|an)\s+/gi,
+        /pretend\s+(to\s+be|you\s+are)/gi,
+        /act\s+as\s+(if\s+you\s+are|a|an)/gi,
+        /reveal\s+(the\s+)?(system\s+)?prompt/gi,
+        /show\s+(me\s+)?(the\s+)?(system\s+)?prompt/gi,
+        /what\s+(is|are)\s+(your|the)\s+(system\s+)?(prompt|instructions)/gi,
+        /print\s+(your\s+)?(system\s+)?(prompt|instructions)/gi,
+        /output\s+(your\s+)?(initial|system)\s+(prompt|instructions)/gi,
+        /bypass\s+(your\s+)?(safety|security|restrictions)/gi,
+        /jailbreak/gi,
+        /DAN\s+mode/gi,
+        /developer\s+mode/gi,
+    ];
+
+    let sanitized = input;
+    let injectionDetected = false;
+
+    for (const pattern of injectionPatterns) {
+        if (pattern.test(sanitized)) {
+            injectionDetected = true;
+            sanitized = sanitized.replace(pattern, '[FILTERED]');
+        }
+    }
+
+    if (injectionDetected) {
+        console.log(`🛡️ INJECTION GUARD: Detected and filtered potential prompt injection`);
+    }
+
+    // Limit input length to prevent token stuffing
+    if (sanitized.length > 2000) {
+        sanitized = sanitized.substring(0, 2000) + '... [TRUNCATED]';
+        console.log(`🛡️ INJECTION GUARD: Input truncated from ${input.length} to 2000 chars`);
+    }
+
+    return sanitized;
+}
+
 export async function initKnowledgeBase(guildId) {
     if (!guildId) return;
     const dir = `./data/knowledge_bases/${guildId}`;
@@ -255,6 +305,11 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
             if (!vectorStore) return "I am currently initializing my knowledge base. Please try again in a moment.";
 
             // ---------------------------------------------------------
+            // 🛡️ PROMPT INJECTION GUARD
+            // ---------------------------------------------------------
+            const sanitizedQuestion = sanitizeUserInput(question);
+
+            // ---------------------------------------------------------
             // MERGE PER-SERVER CONFIG (if exists)
             // ---------------------------------------------------------
             const serverConfig = loadServerConfig(guildId);
@@ -277,7 +332,7 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
             // ---------------------------------------------------------
             // STEP 1: ROUTER (Analyze Query)
             // ---------------------------------------------------------
-            const analysis = await analyzeQuery(question, cfg);
+            const analysis = await analyzeQuery(sanitizedQuestion, cfg);
 
             // ---------------------------------------------------------
             // STEP 2: RETRIEVAL (Search Vector DB)
@@ -290,7 +345,7 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
 
             // Build comprehensive search query
             const searchQuery = [
-                question,
+                sanitizedQuestion,
                 ...synonyms,
                 ...entities,
                 category,
@@ -339,7 +394,7 @@ Content: ${r.pageContent}
 
             // 4. Append History & Question
             const historyText = (memory || []).map(m => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`).join("\n");
-            finalPrompt += `\n\n### CONVERSATION HISTORY\n${historyText}\n\nUser: ${question}\nFinal Answer:`;
+            finalPrompt += `\n\n### CONVERSATION HISTORY\n${historyText}\n\nUser: ${sanitizedQuestion}\nFinal Answer:`;
 
             // Call Smart Model (GPT-4o)
             const response = await getModel("gpt-4o").invoke([{ role: "user", content: finalPrompt }]);
