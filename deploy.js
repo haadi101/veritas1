@@ -918,14 +918,27 @@ async function startBot(token, clientId, isMaster = false) {
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
             const targetServerId = interaction.options.getString("server_id") || interaction.guildId;
-            const kbDir = `./data/knowledge_bases/${targetServerId}`;
+
+            // 🛡️ SECURITY: Sanitize and validate server ID
+            const sanitizedServerId = targetServerId.replace(/[^0-9]/g, "");
+            if (!sanitizedServerId) {
+              return interaction.editReply({ content: "⛔ **Invalid Server ID**" });
+            }
+
+            // 🛡️ SECURITY: Validate workspace exists (multi-tenancy isolation)
+            if (interaction.options.getString("server_id") && !workspaces[sanitizedServerId]) {
+              console.log(`🛡️ SECURITY: Denied reset access to unknown workspace ${sanitizedServerId}`);
+              return interaction.editReply({ content: "⛔ **Server not found** - This server is not registered as a client." });
+            }
+
+            const kbDir = `./data/knowledge_bases/${sanitizedServerId}`;
 
             try {
               // 1. Clear from memory (vectorStores Map)
               const { vectorStores } = await import("./knowledge.js");
-              if (vectorStores.has(targetServerId)) {
-                vectorStores.delete(targetServerId);
-                console.log(`🧹 Cleared vector store from memory for Guild ${targetServerId}`);
+              if (vectorStores.has(sanitizedServerId)) {
+                vectorStores.delete(sanitizedServerId);
+                console.log(`🧹 Cleared vector store from memory for Guild ${sanitizedServerId}`);
               }
 
               // 2. Delete from filesystem
@@ -936,7 +949,7 @@ async function startBot(token, clientId, isMaster = false) {
 
               await interaction.editReply({
                 content: `✅ **Knowledge Base Reset Complete!**\n\n` +
-                  `🗑️ Server: \`${targetServerId}\`\n` +
+                  `🗑️ Server: \`${sanitizedServerId}\`\n` +
                   `📁 Folder: \`${kbDir}\` (deleted)\n` +
                   `🧠 Memory: Cleared\n\n` +
                   `**Next Step:** Use \`/upload-knowledge\` to upload a fresh document.`
@@ -985,6 +998,13 @@ async function startBot(token, clientId, isMaster = false) {
           if (!guildId) {
             return interaction.reply({ content: "⛔ **Invalid Server ID**", flags: MessageFlags.Ephemeral });
           }
+
+          // 🛡️ SECURITY: Validate workspace exists (multi-tenancy isolation)
+          if (targetServerId && !workspaces[guildId]) {
+            console.log(`🛡️ SECURITY: Denied access to unknown workspace ${guildId}`);
+            return interaction.reply({ content: "⛔ **Server not found** - This server is not registered as a client.", flags: MessageFlags.Ephemeral });
+          }
+
           const attachment = interaction.options.getAttachment("file");
 
           if (attachment.size > 5 * 1024 * 1024) {
