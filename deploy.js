@@ -1046,8 +1046,8 @@ async function startBot(token, clientId, isMaster = false) {
 
           const attachment = interaction.options.getAttachment("file");
 
-          if (attachment.size > 5 * 1024 * 1024) {
-            return interaction.reply({ content: "⛔ **File too large.** Maximum size is 5MB (approx. 1500 pages of text).", flags: MessageFlags.Ephemeral });
+          if (attachment.size > 20 * 1024 * 1024) {
+            return interaction.reply({ content: "⛔ **File too large.** Maximum size is 20MB.", flags: MessageFlags.Ephemeral });
           }
 
           await interaction.deferReply();
