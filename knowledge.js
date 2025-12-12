@@ -236,10 +236,52 @@ Output ONLY valid JSON with real facts from the document, no explanations.`;
         if (jsonMatch) {
             const facts = JSON.parse(jsonMatch[0]);
 
+            // 🔒 ANTI-HALLUCINATION: Get actual URLs from document using regex
+            const actualUrls = (text.match(/https?:\/\/[^\s\)\]\>\"\']+/gi) || []).map(u => u.toLowerCase());
+
             // Validate: remove any placeholder/example values that slipped through
             if (facts.website && (facts.website.includes("example.com") || facts.website.includes("[") || facts.website.includes("actual"))) {
                 delete facts.website;
             }
+
+            // 🔒 Validate website: must actually exist in document
+            if (facts.website) {
+                const websiteLower = facts.website.toLowerCase();
+                const websiteExists = actualUrls.some(u => u.includes(websiteLower.split("/")[2]) || websiteLower.includes(u.split("/")[2]));
+                if (!websiteExists) {
+                    console.log(`⚠️ GPT hallucinated website: ${facts.website} - removing`);
+                    delete facts.website;
+                }
+            }
+
+            // 🔒 Validate urls array: filter out hallucinated URLs
+            if (facts.urls && Array.isArray(facts.urls)) {
+                facts.urls = facts.urls.filter(url => {
+                    const urlDomain = url.toLowerCase().split("/")[2];
+                    return actualUrls.some(u => u.includes(urlDomain));
+                });
+            }
+
+            // 🔒 If website was hallucinated, try to find a real one from actual URLs
+            if (!facts.website && actualUrls.length > 0) {
+                // Look for a "main" website (not API, not docs, not social media)
+                const mainSite = actualUrls.find(u =>
+                    !u.includes("/api") &&
+                    !u.includes("backend") &&
+                    !u.includes("twitter.com") &&
+                    !u.includes("discord") &&
+                    !u.includes("telegram") &&
+                    !u.includes("github.com") &&
+                    !u.includes("medium.com")
+                );
+                if (mainSite) {
+                    facts.website = mainSite;
+                    console.log(`📍 Using regex-detected website: ${mainSite}`);
+                }
+            }
+
+            // Always include actual URLs from document
+            facts.urls = [...new Set([...(facts.urls || []), ...actualUrls])];
 
             console.log(`✅ GPT extracted facts:`, Object.keys(facts).join(", "));
             return facts;
