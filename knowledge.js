@@ -180,66 +180,95 @@ function sanitizeUserInput(input) {
 
 // --- 🔍 FACT EXTRACTION & SEARCH (Hybrid Search for Exact Matches) ---
 /**
- * Extract URLs, contract addresses, emails, and labeled facts from document
- * Called during document upload to populate facts.json
+ * Extract facts using GPT - the ULTIMATE bulletproof approach
+ * GPT reads the document and extracts ALL key facts comprehensively
  */
-export function extractFacts(text) {
+export async function extractFactsWithGPT(text) {
+    console.log("🧠 Extracting facts with GPT...");
+
+    // Take first 12000 chars for fact extraction (fits in context window)
+    const sample = text.substring(0, 12000);
+
+    const prompt = `You are a Fact Extraction AI. Read this document and extract ALL key facts.
+
+### DOCUMENT:
+${sample}
+
+### EXTRACT THE FOLLOWING (if present):
+1. **website** - Official website URL
+2. **blockchain** - Which blockchain(s) the project is built on
+3. **tokens** - Token names and symbols
+4. **contracts** - Any contract addresses (0x...)
+5. **socials** - Discord, Twitter, Telegram links
+6. **team** - Key team members
+7. **launch_date** - When the project launched or will launch
+8. **key_numbers** - Important statistics (TVL, users, prices, etc.)
+9. **urls** - ALL URLs found in the document
+
+### OUTPUT FORMAT (JSON ONLY):
+{
+  "website": "https://example.com",
+  "blockchain": ["Solana"],
+  "tokens": [{"name": "TOKEN", "symbol": "TKN"}],
+  "contracts": ["0x123..."],
+  "socials": {"discord": "...", "twitter": "...", "telegram": "..."},
+  "team": [{"name": "Name", "role": "Role"}],
+  "launch_date": "2024",
+  "key_numbers": {"tvl": "$1M", "users": "10000"},
+  "urls": ["https://...", "https://..."],
+  "quick_facts": {
+    "What is the official website?": "https://example.com",
+    "What blockchain is this on?": "Solana",
+    "What are the token symbols?": "TKN, GOV"
+  }
+}
+
+### CRITICAL RULES:
+- Only include fields that have actual values in the document
+- For "quick_facts", create Q&A pairs for the most common questions users would ask
+- Include ALL URLs you find in the document
+- If a fact is not present, omit that field entirely
+
+Output ONLY valid JSON, no explanations.`;
+
+    try {
+        const response = await getModel("gpt-4o-mini").invoke([{ role: "user", content: prompt }]);
+        const content = response.content.trim();
+
+        // Extract JSON from response
+        const jsonMatch = content.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+            const facts = JSON.parse(jsonMatch[0]);
+            console.log(`✅ GPT extracted facts:`, Object.keys(facts).join(", "));
+            return facts;
+        }
+    } catch (e) {
+        console.error("⚠️ GPT fact extraction failed:", e.message);
+    }
+
+    // Fallback to regex extraction if GPT fails
+    return extractFactsRegex(text);
+}
+
+/**
+ * Fallback regex extraction (kept as backup)
+ */
+export function extractFactsRegex(text) {
     const facts = {
         urls: [],
         contracts: [],
-        emails: [],
-        labeled: {} // "Official Website: X" -> { label: "Official Website", value: "X" }
+        quick_facts: {}
     };
 
     // Extract URLs
     const urlMatches = text.match(/https?:\/\/[^\s\)\]\>\"\']+/gi) || [];
-    facts.urls = [...new Set(urlMatches)]; // Dedupe
+    facts.urls = [...new Set(urlMatches)];
 
     // Extract contract addresses (0x...)
     const contractMatches = text.match(/0x[a-fA-F0-9]{40,64}/g) || [];
     facts.contracts = [...new Set(contractMatches)];
 
-    // Extract emails
-    const emailMatches = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
-    facts.emails = [...new Set(emailMatches)];
-
-    // Extract labeled facts (patterns like "Website: https://...", "Token: ATLAS")
-    const labeledPatterns = [
-        /(?:official\s+)?website[:\s]+([^\n\r]+)/gi,
-        /(?:official\s+)?url[:\s]+([^\n\r]+)/gi,
-        /blockchain[:\s]+([^\n\r]+)/gi,
-        /token[s]?[:\s]+([^\n\r]+)/gi,
-        /contract\s*(?:address)?[:\s]+([^\n\r]+)/gi,
-        /email[:\s]+([^\n\r]+)/gi,
-        /discord[:\s]+([^\n\r]+)/gi,
-        /twitter[:\s]+([^\n\r]+)/gi,
-        /telegram[:\s]+([^\n\r]+)/gi,
-    ];
-
-    for (const pattern of labeledPatterns) {
-        let match;
-        const patternCopy = new RegExp(pattern.source, pattern.flags); // Reset lastIndex
-        while ((match = patternCopy.exec(text)) !== null) {
-            const fullMatch = match[0].toLowerCase();
-            const value = match[1].trim();
-
-            // Determine label from the match
-            let label = "unknown";
-            if (fullMatch.includes("website") || fullMatch.includes("url")) label = "website";
-            else if (fullMatch.includes("blockchain")) label = "blockchain";
-            else if (fullMatch.includes("token")) label = "token";
-            else if (fullMatch.includes("contract")) label = "contract";
-            else if (fullMatch.includes("email")) label = "email";
-            else if (fullMatch.includes("discord")) label = "discord";
-            else if (fullMatch.includes("twitter")) label = "twitter";
-            else if (fullMatch.includes("telegram")) label = "telegram";
-
-            if (!facts.labeled[label]) facts.labeled[label] = [];
-            facts.labeled[label].push(value);
-        }
-    }
-
-    console.log(`📋 Extracted ${facts.urls.length} URLs, ${facts.contracts.length} contracts, ${Object.keys(facts.labeled).length} labeled facts`);
+    console.log(`📋 Regex extracted ${facts.urls.length} URLs, ${facts.contracts.length} contracts`);
     return facts;
 }
 
@@ -255,57 +284,69 @@ export function searchFacts(guildId, query) {
         const facts = JSON.parse(fs.readFileSync(factsPath, 'utf-8'));
         const lowerQ = query.toLowerCase();
 
+        // 🎯 FIRST: Check quick_facts Q&A pairs (GPT-generated)
+        if (facts.quick_facts) {
+            for (const [question, answer] of Object.entries(facts.quick_facts)) {
+                // Check if user question matches any pre-generated Q&A
+                const qLower = question.toLowerCase();
+                if (lowerQ.includes("website") && qLower.includes("website")) {
+                    return answer;
+                }
+                if (lowerQ.includes("blockchain") && qLower.includes("blockchain")) {
+                    return answer;
+                }
+                if (lowerQ.includes("token") && qLower.includes("token")) {
+                    return answer;
+                }
+            }
+        }
+
         // Check for URL/website queries
         if (lowerQ.includes("website") || lowerQ.includes("url") || lowerQ.includes("link")) {
-            if (facts.labeled?.website?.length > 0) {
-                return `The official website is: ${facts.labeled.website[0]}`;
+            if (facts.website) {
+                return `The official website is: ${facts.website}`;
             }
             if (facts.urls?.length > 0) {
-                // Find the most likely "official" URL
-                const officialUrl = facts.urls.find(u =>
-                    u.includes(lowerQ.split(/\s+/).find(w => w.length > 3 && !["what", "the", "for", "official", "website"].includes(w)) || "")
-                ) || facts.urls[0];
-                return `Found URL: ${officialUrl}`;
+                return `Found URL: ${facts.urls[0]}`;
             }
         }
 
         // Check for contract address queries
         if (lowerQ.includes("contract") || lowerQ.includes("address") || lowerQ.includes("0x")) {
-            if (facts.labeled?.contract?.length > 0) {
-                return `Contract address: ${facts.labeled.contract.join(", ")}`;
-            }
             if (facts.contracts?.length > 0) {
-                return `Found contract addresses:\n${facts.contracts.slice(0, 5).join("\n")}`;
+                return `Contract addresses:\n${facts.contracts.slice(0, 5).join("\n")}`;
             }
         }
 
         // Check for blockchain queries
         if (lowerQ.includes("blockchain") || lowerQ.includes("chain") || lowerQ.includes("network")) {
-            if (facts.labeled?.blockchain?.length > 0) {
-                return `Blockchain: ${facts.labeled.blockchain[0]}`;
+            if (facts.blockchain) {
+                const chains = Array.isArray(facts.blockchain) ? facts.blockchain.join(", ") : facts.blockchain;
+                return `Blockchain: ${chains}`;
             }
         }
 
         // Check for token queries
         if (lowerQ.includes("token") || lowerQ.includes("symbol") || lowerQ.includes("ticker")) {
-            if (facts.labeled?.token?.length > 0) {
-                return `Token(s): ${facts.labeled.token[0]}`;
+            if (facts.tokens?.length > 0) {
+                const tokenInfo = facts.tokens.map(t =>
+                    typeof t === 'object' ? `${t.name} (${t.symbol})` : t
+                ).join(", ");
+                return `Token(s): ${tokenInfo}`;
             }
         }
 
         // Check for social media queries
-        if (lowerQ.includes("discord")) {
-            if (facts.labeled?.discord?.length > 0) return `Discord: ${facts.labeled.discord[0]}`;
-        }
-        if (lowerQ.includes("twitter") || lowerQ.includes("x.com")) {
-            if (facts.labeled?.twitter?.length > 0) return `Twitter: ${facts.labeled.twitter[0]}`;
-        }
-        if (lowerQ.includes("telegram")) {
-            if (facts.labeled?.telegram?.length > 0) return `Telegram: ${facts.labeled.telegram[0]}`;
-        }
-        if (lowerQ.includes("email")) {
-            if (facts.labeled?.email?.length > 0) return `Email: ${facts.labeled.email[0]}`;
-            if (facts.emails?.length > 0) return `Email: ${facts.emails[0]}`;
+        if (facts.socials) {
+            if (lowerQ.includes("discord") && facts.socials.discord) {
+                return `Discord: ${facts.socials.discord}`;
+            }
+            if ((lowerQ.includes("twitter") || lowerQ.includes("x.com")) && facts.socials.twitter) {
+                return `Twitter: ${facts.socials.twitter}`;
+            }
+            if (lowerQ.includes("telegram") && facts.socials.telegram) {
+                return `Telegram: ${facts.socials.telegram}`;
+            }
         }
 
         return null; // No direct match found
