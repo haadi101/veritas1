@@ -712,8 +712,13 @@ Content: ${r.pageContent}
             // STEP 3: REASONING (Generate Answer)
             // ---------------------------------------------------------
 
-            // 🚀 FAST LANE: For simple factual queries, use direct extraction
-            if (analysis.query_type === "FACTUAL") {
+            // 🛑 BYPASS CHECK: Don't use Fast Lane for greetings or meta-questions
+            const lowerQuestion = sanitizedQuestion.toLowerCase().trim();
+            const isGreeting = /^(hi|hello|hey|yo|sup|greetings|good morning|good afternoon|good evening|howdy|hola|what'?s up)[\s!?.]*$/i.test(lowerQuestion);
+            const isMetaQuestion = /^(who are you|what are you|what can you do|how do you work|tell me about yourself|introduce yourself|what is your name|what'?s your name)[\s!?.]*$/i.test(lowerQuestion);
+
+            // 🚀 FAST LANE: For simple factual queries (NOT greetings or meta-questions)
+            if (analysis.query_type === "FACTUAL" && !isGreeting && !isMetaQuestion) {
                 console.log("🚀 FAST LANE: Using direct extraction for factual query");
 
                 const fastPrompt = `You are a helpful assistant. Answer the user's question directly using ONLY the information in the CONTEXT below.
@@ -737,6 +742,10 @@ Answer:`;
                 console.log("✅ Fast Lane response generated");
                 return fastResponse.content.trim();
             }
+
+            // Log if bypassing Fast Lane
+            if (isGreeting) console.log("👋 GREETING DETECTED: Using Reasoning Lane with system prompt");
+            if (isMetaQuestion) console.log("🤖 META QUESTION: Using Reasoning Lane with system prompt");
 
             // 🧠 REASONING LANE: For complex queries, use full analysis
             console.log("🧠 REASONING LANE: Using full analysis for complex query");
