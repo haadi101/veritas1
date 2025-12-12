@@ -423,10 +423,12 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
                         entities: serverConfig.entities || cfg.ai?.entities,
                         slangMap: serverConfig.slangMap || cfg.ai?.slangMap,
                         lifecycle_rules: serverConfig.lifecycle_rules || cfg.ai?.lifecycle_rules,
+                        edge_cases: serverConfig.edge_cases || cfg.ai?.edge_cases, // NEW: Include edge_cases for troubleshooting
                         domain: serverConfig.domain || cfg.ai?.domain,
                     },
                     projectName: serverConfig.projectName || cfg.projectName,
                 };
+                console.log(`🧠 Merged server config. Edge cases: ${serverConfig.edge_cases ? 'YES' : 'NO'}`);
             }
 
             // ---------------------------------------------------------
