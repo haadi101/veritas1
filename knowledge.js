@@ -425,6 +425,56 @@ export function searchFacts(guildId, query) {
     }
 }
 
+// --- 🛡️ ANTI-HALLUCINATION: URL VALIDATOR ---
+/**
+ * Validates URLs in the response against the actual context
+ * Removes any hallucinated URLs that don't exist in the knowledge base
+ */
+function validateResponseUrls(response, context) {
+    if (!response || !context) return response;
+
+    // Extract all URLs from the response
+    const responseUrls = response.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
+    if (responseUrls.length === 0) return response;
+
+    // Extract all URLs from the context (the actual knowledge base content)
+    const contextUrls = context.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
+    const contextUrlsLower = contextUrls.map(u => u.toLowerCase().replace(/\/+$/, '')); // Normalize
+
+    let validatedResponse = response;
+    let hallucinatedCount = 0;
+
+    for (const url of responseUrls) {
+        const urlLower = url.toLowerCase().replace(/\/+$/, '');
+        const urlDomain = urlLower.split('/')[2]; // Extract domain
+
+        // Check if URL or its domain exists in context
+        const isValid = contextUrlsLower.some(contextUrl => {
+            const contextDomain = contextUrl.split('/')[2];
+            // Match if: exact URL match, or same domain
+            return contextUrl === urlLower ||
+                contextUrl.startsWith(urlLower) ||
+                urlLower.startsWith(contextUrl) ||
+                contextDomain === urlDomain;
+        });
+
+        if (!isValid) {
+            console.log(`🛡️ HALLUCINATION BLOCKED: Removing fabricated URL: ${url}`);
+            // Replace the hallucinated URL with a note
+            validatedResponse = validatedResponse.replace(
+                new RegExp(url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
+                '[URL not found in knowledge base]'
+            );
+            hallucinatedCount++;
+        }
+    }
+
+    if (hallucinatedCount > 0) {
+        console.log(`🛡️ ANTI-HALLUCINATION: Blocked ${hallucinatedCount} fabricated URL(s)`);
+    }
+
+    return validatedResponse;
+}
 
 export async function initKnowledgeBase(guildId) {
     if (!guildId) return;
@@ -783,8 +833,13 @@ ${sanitizedQuestion}
 Answer:`;
 
                 const fastResponse = await getModel("gpt-4o-mini").invoke([{ role: "user", content: fastPrompt }]);
-                console.log("✅ Fast Lane response generated");
-                return fastResponse.content.trim();
+                let fastAnswer = fastResponse.content.trim();
+
+                // 🛡️ ANTI-HALLUCINATION: Validate any URLs in the response
+                fastAnswer = validateResponseUrls(fastAnswer, context);
+
+                console.log("✅ Fast Lane response generated (URLs validated)");
+                return fastAnswer;
             }
 
             // Log if bypassing Fast Lane
@@ -848,6 +903,9 @@ Answer:`;
 
             // Clean up "Final Answer:" prefix if present
             answer = answer.replace(/^Final Answer:\s*/i, "");
+
+            // 🛡️ ANTI-HALLUCINATION: Validate URLs in reasoning response too
+            answer = validateResponseUrls(answer, context);
 
             return answer;
 
