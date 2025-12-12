@@ -384,11 +384,30 @@ export function searchFacts(guildId, query) {
             }
         }
 
-        // Check for URL/website queries - CHECK URLS FIRST (more common)
-        if (lowerQ.includes("website") || lowerQ.includes("url") || lowerQ.includes("link")) {
+        // Check for URL/website queries - ONLY for "official website" type queries
+        // For specific link queries (SDK docs, API, etc.), let RAG handle it
+        const isOfficialWebsiteQuery =
+            (lowerQ.includes("official") && lowerQ.includes("website")) ||
+            (lowerQ.includes("main") && lowerQ.includes("website")) ||
+            (lowerQ === "website") ||
+            (lowerQ === "what is the website") ||
+            /^(what'?s?|where'?s?|give me|send me|share)? ?(the)? ?(official)? ?website/i.test(lowerQ);
+
+        // Skip searchFacts for specific link queries - let RAG handle them
+        const isSpecificLinkQuery =
+            lowerQ.includes("sdk") ||
+            lowerQ.includes("api") ||
+            lowerQ.includes("docs") ||
+            lowerQ.includes("documentation") ||
+            lowerQ.includes("github") ||
+            lowerQ.includes("discord") ||
+            lowerQ.includes("twitter") ||
+            lowerQ.includes("telegram");
+
+        if (isOfficialWebsiteQuery && !isSpecificLinkQuery) {
             // Check urls array first (most common extraction)
             if (facts.urls && facts.urls.length > 0) {
-                // 🛡️ VALIDATE: Only return URLs that actually exist in knowledge.txt
+                // 🛡️ VALIDATE: Only return URLs that actually exist in source.txt
                 const docPath = `./data/knowledge_bases/${guildId}/source.txt`;
                 let validUrls = facts.urls;
 
@@ -402,17 +421,13 @@ export function searchFacts(guildId, query) {
                 }
 
                 if (validUrls.length > 0) {
-                    // Find the most likely official URL (contains project name or is first)
-                    const projectWords = lowerQ.split(/\s+/).filter(w => w.length > 3 && !["what", "the", "for", "official", "website", "url"].includes(w));
-                    let bestUrl = validUrls[0];
-                    for (const url of validUrls) {
-                        for (const word of projectWords) {
-                            if (url.toLowerCase().includes(word.toLowerCase())) {
-                                bestUrl = url;
-                                break;
-                            }
-                        }
-                    }
+                    // Find the most likely official URL (not API/backend URLs)
+                    let bestUrl = validUrls.find(u =>
+                        !u.includes('api') &&
+                        !u.includes('backend') &&
+                        !u.includes('metadata')
+                    ) || validUrls[0];
+
                     console.log(`🎯 MATCH: Found validated URL: ${bestUrl}`);
                     return `The official website is: ${bestUrl}`;
                 } else {
