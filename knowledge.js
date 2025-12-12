@@ -490,9 +490,11 @@ function validateResponseUrls(response, context, guildId = null) {
     for (const url of responseUrls) {
         const urlDomain = url.toLowerCase().split('/')[2];
 
-        // Check if this domain exists in our known domains
-        const isValid = knownDomains.has(urlDomain) ||
-            [...knownDomains].some(d => d.includes(urlDomain) || urlDomain.includes(d));
+        // STRICT CHECK: Domain must EXACTLY match a known domain
+        // No substring matching - "docs.ostium.com" != "metadata-backend.ostium.io"
+        const isValid = knownDomains.has(urlDomain);
+
+        console.log(`🔍 Checking URL: ${url} | Domain: ${urlDomain} | Valid: ${isValid}`);
 
         if (!isValid) {
             console.log(`🛡️ HALLUCINATION BLOCKED: ${url} (domain: ${urlDomain})`);
