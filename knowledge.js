@@ -278,18 +278,27 @@ export function extractFactsRegex(text) {
  */
 export function searchFacts(guildId, query) {
     const factsPath = `./data/knowledge_bases/${guildId}/facts.json`;
-    if (!fs.existsSync(factsPath)) return null;
+    if (!fs.existsSync(factsPath)) {
+        console.log("🔍 FACT SEARCH: No facts.json file found");
+        return null;
+    }
 
     try {
         const facts = JSON.parse(fs.readFileSync(factsPath, 'utf-8'));
         const lowerQ = query.toLowerCase();
 
+        // 🔍 DEBUG: Show what we have
+        console.log(`🔍 FACT SEARCH: Loaded facts with keys: ${Object.keys(facts).join(", ")}`);
+        if (facts.urls) console.log(`   URLs found: ${facts.urls.length}`);
+        if (facts.quick_facts) console.log(`   Quick facts: ${Object.keys(facts.quick_facts).join(", ").substring(0, 100)}`);
+
         // 🎯 FIRST: Check quick_facts Q&A pairs (GPT-generated)
         if (facts.quick_facts) {
             for (const [question, answer] of Object.entries(facts.quick_facts)) {
-                // Check if user question matches any pre-generated Q&A
                 const qLower = question.toLowerCase();
-                if (lowerQ.includes("website") && qLower.includes("website")) {
+                // More aggressive matching - check if key terms overlap
+                if (lowerQ.includes("website") && (qLower.includes("website") || qLower.includes("url") || qLower.includes("official"))) {
+                    console.log(`🎯 MATCH: quick_facts["${question}"] = "${answer}"`);
                     return answer;
                 }
                 if (lowerQ.includes("blockchain") && qLower.includes("blockchain")) {
@@ -301,19 +310,34 @@ export function searchFacts(guildId, query) {
             }
         }
 
-        // Check for URL/website queries
+        // Check for URL/website queries - CHECK URLS FIRST (more common)
         if (lowerQ.includes("website") || lowerQ.includes("url") || lowerQ.includes("link")) {
-            if (facts.website) {
-                return `The official website is: ${facts.website}`;
+            // Check urls array first (most common extraction)
+            if (facts.urls && facts.urls.length > 0) {
+                // Find the most likely official URL (contains project name or is first)
+                const projectWords = lowerQ.split(/\s+/).filter(w => w.length > 3 && !["what", "the", "for", "official", "website", "url"].includes(w));
+                let bestUrl = facts.urls[0];
+                for (const url of facts.urls) {
+                    for (const word of projectWords) {
+                        if (url.toLowerCase().includes(word.toLowerCase())) {
+                            bestUrl = url;
+                            break;
+                        }
+                    }
+                }
+                console.log(`🎯 MATCH: Found URL in urls array: ${bestUrl}`);
+                return `The official website is: ${bestUrl}`;
             }
-            if (facts.urls?.length > 0) {
-                return `Found URL: ${facts.urls[0]}`;
+            // Fallback to website field
+            if (facts.website) {
+                console.log(`🎯 MATCH: Found website field: ${facts.website}`);
+                return `The official website is: ${facts.website}`;
             }
         }
 
         // Check for contract address queries
         if (lowerQ.includes("contract") || lowerQ.includes("address") || lowerQ.includes("0x")) {
-            if (facts.contracts?.length > 0) {
+            if (facts.contracts && facts.contracts.length > 0) {
                 return `Contract addresses:\n${facts.contracts.slice(0, 5).join("\n")}`;
             }
         }
@@ -328,7 +352,7 @@ export function searchFacts(guildId, query) {
 
         // Check for token queries
         if (lowerQ.includes("token") || lowerQ.includes("symbol") || lowerQ.includes("ticker")) {
-            if (facts.tokens?.length > 0) {
+            if (facts.tokens && facts.tokens.length > 0) {
                 const tokenInfo = facts.tokens.map(t =>
                     typeof t === 'object' ? `${t.name} (${t.symbol})` : t
                 ).join(", ");
@@ -349,7 +373,8 @@ export function searchFacts(guildId, query) {
             }
         }
 
-        return null; // No direct match found
+        console.log("🔍 FACT SEARCH: No matching fact found for query");
+        return null;
     } catch (e) {
         console.error("⚠️ Error searching facts:", e.message);
         return null;
