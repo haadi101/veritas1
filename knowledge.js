@@ -343,6 +343,7 @@ export function searchFacts(guildId, query) {
                 // More aggressive matching - check if key terms overlap
                 if (lowerQ.includes("website") && (qLower.includes("website") || qLower.includes("url") || qLower.includes("official"))) {
                     console.log(`🎯 MATCH: quick_facts["${question}"] = "${answer}"`);
+                    console.log(`🔥 CODE VERSION: 2024-12-13-v2 - URL VALIDATION ACTIVE 🔥`);
 
                     // 🛡️ VALIDATE: Check if this URL actually exists in the knowledge base
                     const urlMatch = answer.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/i);
