@@ -434,10 +434,19 @@ export function searchFacts(guildId, query) {
  * @param {string} guildId - The guild ID to load full document
  */
 function validateResponseUrls(response, context, guildId = null) {
-    if (!response) return response;
+    console.log(`\n🛡️ ============ URL VALIDATION START ============`);
+    console.log(`🛡️ GuildID: ${guildId}`);
+    console.log(`🛡️ Response length: ${response?.length || 0}`);
+    console.log(`🛡️ Response preview: ${response?.substring(0, 100) || 'N/A'}...`);
+
+    if (!response) {
+        console.log(`🛡️ No response to validate - exiting`);
+        return response;
+    }
 
     // Extract all URLs from the response
     const responseUrls = response.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
+    console.log(`🛡️ Found ${responseUrls.length} URLs in response: ${responseUrls.join(', ')}`);
     if (responseUrls.length === 0) return response;
 
     // Try to load ALL URLs from the full document (most reliable)
