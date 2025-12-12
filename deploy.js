@@ -189,7 +189,9 @@ function getUsage(guildId) {
 }
 
 function isTicketChannel(channel) {
-  return channel?.name?.startsWith("ticket-") || channel?.name?.startsWith("🔴-help-");
+  // Recognize both channel-based and thread-based tickets
+  const isTicketName = channel?.name?.startsWith("ticket-") || channel?.name?.startsWith("🔴-help-");
+  return isTicketName; // Works for both channels and threads
 }
 
 /* ---------------------------- COMMANDS DEFINITION ---------------------------- */
@@ -562,7 +564,16 @@ async function startBot(token, clientId, isMaster = false) {
           }
 
           await db.softDeleteTicket(interaction.channel.id);
-          setTimeout(() => interaction.channel.delete().catch(() => { }), 3000);
+
+          // 🎫 THREAD CLOSE: Archive and lock instead of delete
+          // This preserves the transcript and allows mods to review if needed
+          if (interaction.channel.isThread()) {
+            await interaction.channel.setArchived(true);
+            await interaction.channel.setLocked(true);
+          } else {
+            // Fallback for legacy channel-based tickets
+            setTimeout(() => interaction.channel.delete().catch(() => { }), 3000);
+          }
         }
         if (interaction.customId === "close_ticket_cancel") {
           await interaction.update({ content: "Cancelled", components: [] });
@@ -596,16 +607,19 @@ async function startBot(token, clientId, isMaster = false) {
       }
 
       if (interaction.isModalSubmit() && interaction.customId === 'ticket_modal') {
-        await interaction.deferReply();
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const issue = interaction.fields.getTextInputValue('ticket_issue');
         const member = interaction.member;
         const guild = interaction.guild;
         const base = member.user.username.replace(/[^a-z0-9]/g, "").slice(0, 10);
-        const channelName = `ticket-${base}-${member.id.slice(-4)}`;
+        const threadName = `ticket-${base}-${member.id.slice(-4)}`;
 
-        const existing = guild.channels.cache.find(c => c.name === channelName);
-        if (existing) {
-          await interaction.editReply(`You have a ticket: <#${existing.id}>`);
+        // Check for existing active thread with same name
+        const supportChannel = interaction.channel;
+        const existingThreads = supportChannel.threads.cache.filter(t => t.name === threadName && !t.archived);
+        if (existingThreads.size > 0) {
+          const existingThread = existingThreads.first();
+          await interaction.editReply(`You already have an open ticket: <#${existingThread.id}>`);
           return;
         }
 
@@ -615,28 +629,30 @@ async function startBot(token, clientId, isMaster = false) {
           return interaction.editReply('❌ Failed to fetch member data. Please try again.');
         }
 
-        const perms = [
-          { id: guild.roles.everyone.id, deny: [PermissionsBitField.Flags.ViewChannel] },
-          { id: fetchedMember.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages] },
-          { id: bot.user.id, allow: [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages] },
-        ];
+        // 🎫 CREATE PRIVATE THREAD (instead of channel)
+        // Private threads (type 12) don't count toward the 50 channel limit!
+        // They auto-archive after inactivity and are hidden from non-members
+        const ticket = await supportChannel.threads.create({
+          name: threadName,
+          autoArchiveDuration: 1440, // 24 hours (can be 60, 1440, 4320, 10080)
+          type: 12, // PrivateThread
+          reason: `Support ticket for ${member.user.tag}`
+        });
 
-        // Validate and fetch mod role using cache
+        // Add the user and mod role to the thread
+        await ticket.members.add(member.id);
         if (cfg.modRoleId) {
-          const modRole = await getCachedRole(guild, cfg.modRoleId);
-          if (modRole) {
-            perms.push({ id: modRole.id, allow: [PermissionsBitField.Flags.ViewChannel] });
-          }
+          // Note: Can't add roles directly to threads, but role members with
+          // "Manage Threads" permission can see private threads in the channel
         }
 
-        const ticket = await guild.channels.create({ name: channelName, type: 0, permissionOverwrites: perms });
         const row = new ActionRowBuilder().addComponents(
           new ButtonBuilder().setCustomId("request_human").setLabel("Request Human").setStyle(ButtonStyle.Primary).setEmoji("👤"),
           new ButtonBuilder().setCustomId("close_ticket_prompt").setLabel("Close").setStyle(ButtonStyle.Danger)
         );
 
         await ticket.send({ content: `Welcome <@${member.id}>!\n**Issue:** ${issue}`, components: [row] });
-        await interaction.editReply(`Ticket created: <#${ticket.id}>`);
+        await interaction.editReply(`🎫 Ticket created: <#${ticket.id}>`);
 
         await ticket.sendTyping();
         await db.createTicket(ticket.id, guild.id, member.id); // Track ticket in DB
