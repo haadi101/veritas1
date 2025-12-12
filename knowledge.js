@@ -343,6 +343,21 @@ export function searchFacts(guildId, query) {
                 // More aggressive matching - check if key terms overlap
                 if (lowerQ.includes("website") && (qLower.includes("website") || qLower.includes("url") || qLower.includes("official"))) {
                     console.log(`🎯 MATCH: quick_facts["${question}"] = "${answer}"`);
+
+                    // 🛡️ VALIDATE: Check if this URL actually exists in the knowledge base
+                    const urlMatch = answer.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/i);
+                    if (urlMatch) {
+                        const docPath = `./data/knowledge_bases/${guildId}/knowledge.txt`;
+                        if (fs.existsSync(docPath)) {
+                            const fullDoc = fs.readFileSync(docPath, 'utf-8');
+                            const urlDomain = urlMatch[0].toLowerCase().split('/')[2];
+                            if (!fullDoc.toLowerCase().includes(urlDomain)) {
+                                console.log(`🛡️ FACT BLOCKED: ${urlMatch[0]} domain "${urlDomain}" not in knowledge.txt`);
+                                return null; // Let the query go through normal RAG instead
+                            }
+                        }
+                    }
+
                     return answer;
                 }
                 if (lowerQ.includes("blockchain") && qLower.includes("blockchain")) {
@@ -358,22 +373,50 @@ export function searchFacts(guildId, query) {
         if (lowerQ.includes("website") || lowerQ.includes("url") || lowerQ.includes("link")) {
             // Check urls array first (most common extraction)
             if (facts.urls && facts.urls.length > 0) {
-                // Find the most likely official URL (contains project name or is first)
-                const projectWords = lowerQ.split(/\s+/).filter(w => w.length > 3 && !["what", "the", "for", "official", "website", "url"].includes(w));
-                let bestUrl = facts.urls[0];
-                for (const url of facts.urls) {
-                    for (const word of projectWords) {
-                        if (url.toLowerCase().includes(word.toLowerCase())) {
-                            bestUrl = url;
-                            break;
+                // 🛡️ VALIDATE: Only return URLs that actually exist in knowledge.txt
+                const docPath = `./data/knowledge_bases/${guildId}/knowledge.txt`;
+                let validUrls = facts.urls;
+
+                if (fs.existsSync(docPath)) {
+                    const fullDoc = fs.readFileSync(docPath, 'utf-8').toLowerCase();
+                    validUrls = facts.urls.filter(url => {
+                        const urlDomain = url.toLowerCase().split('/')[2];
+                        return fullDoc.includes(urlDomain);
+                    });
+                    console.log(`🛡️ FACT VALIDATION: ${validUrls.length}/${facts.urls.length} URLs passed validation`);
+                }
+
+                if (validUrls.length > 0) {
+                    // Find the most likely official URL (contains project name or is first)
+                    const projectWords = lowerQ.split(/\s+/).filter(w => w.length > 3 && !["what", "the", "for", "official", "website", "url"].includes(w));
+                    let bestUrl = validUrls[0];
+                    for (const url of validUrls) {
+                        for (const word of projectWords) {
+                            if (url.toLowerCase().includes(word.toLowerCase())) {
+                                bestUrl = url;
+                                break;
+                            }
                         }
                     }
+                    console.log(`🎯 MATCH: Found validated URL: ${bestUrl}`);
+                    return `The official website is: ${bestUrl}`;
+                } else {
+                    console.log(`🛡️ No valid URLs found after validation`);
+                    return null; // Let the query go through normal RAG
                 }
-                console.log(`🎯 MATCH: Found URL in urls array: ${bestUrl}`);
-                return `The official website is: ${bestUrl}`;
             }
             // Fallback to website field
             if (facts.website) {
+                // 🛡️ VALIDATE website field too
+                const docPath = `./data/knowledge_bases/${guildId}/knowledge.txt`;
+                if (fs.existsSync(docPath)) {
+                    const fullDoc = fs.readFileSync(docPath, 'utf-8').toLowerCase();
+                    const urlDomain = facts.website.toLowerCase().split('/')[2];
+                    if (!fullDoc.includes(urlDomain)) {
+                        console.log(`🛡️ FACT BLOCKED: website field "${facts.website}" not in knowledge.txt`);
+                        return null;
+                    }
+                }
                 console.log(`🎯 MATCH: Found website field: ${facts.website}`);
                 return `The official website is: ${facts.website}`;
             }
