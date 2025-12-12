@@ -225,24 +225,28 @@ export async function generateAutoConfig(text, guildId) {
     // Take a sample of the document (first 15000 chars to stay within token limits)
     const sample = text.substring(0, 15000);
 
-    const prompt = `You are an AI Configuration Generator. Analyze this document and extract the key elements needed for an AI assistant.
+    const prompt = `You are an AI Configuration Generator for a support bot. Analyze this document DEEPLY and extract the key elements needed for EXPERT-LEVEL responses.
 
 ### DOCUMENT SAMPLE:
 ${sample}
 
 ### YOUR TASK:
-1. Identify the DOMAIN (e.g., "Gaming & RPG", "DeFi & Trading", "SaaS & Software", "Legal", etc.)
-2. Extract 3-5 main INTENTS (what users typically ask about)
+1. Identify the DOMAIN (e.g., "Gaming & RPG", "DeFi & Trading", "SaaS & Software", etc.)
+2. Extract 4-6 main INTENTS (what users typically ask about) with lifecycle phases
 3. Identify KEY ENTITIES grouped by category
 4. Find SLANG TERMS and their technical equivalents
+5. **CRITICAL:** Extract LIFECYCLE RULES for each intent - these are the PROTOCOL-SPECIFIC behaviors, edge cases, and automatic actions that users often don't understand
 
 ### OUTPUT FORMAT (JSON ONLY):
 {
   "domain": "The domain/industry this document is about",
   "projectName": "The name of the project/product (if identifiable)",
   "intents": {
-    "INTENT_NAME": "Description of what this intent covers",
-    "ANOTHER_INTENT": "Description..."
+    "INITIATION": "Questions about starting, opening, entering, or beginning. Focus on entry costs, requirements, and limits.",
+    "DURATION": "Questions about maintaining, holding, or ongoing costs during active state.",
+    "TERMINATION": "Questions about closing, exiting, ending, withdrawing, or why something disappeared. Focus on exit rules and automatic closures.",
+    "TECHNICAL": "Questions about system mechanics, smart contracts, oracles, or how things work under the hood.",
+    "TROUBLESHOOTING": "Questions about problems, errors, missing items, or unexpected behavior."
   },
   "entities": {
     "CATEGORY1": ["Entity1", "Entity2", "Entity3"],
@@ -253,16 +257,25 @@ ${sample}
     "Another Slang": "Its Meaning"
   },
   "lifecycle_rules": {
-    "INTENT_NAME": "What to focus on and what to ignore for this intent"
+    "INITIATION": "What conditions apply when starting? (e.g., minimum amounts, leverage limits, time restrictions)",
+    "DURATION": "What happens while active? (e.g., fees, interest, maintenance requirements)",
+    "TERMINATION": "**CRITICAL** What causes automatic closure/termination? (e.g., time limits, leverage violations, liquidation thresholds, overnight restrictions)",
+    "TECHNICAL": "What system behaviors should users understand? (e.g., oracle updates, settlement times)",
+    "TROUBLESHOOTING": "What are common issues and their protocol-specific causes? (e.g., 'trade disappeared' = auto-closed due to X)"
+  },
+  "edge_cases": {
+    "PATTERN": "If user asks about X, the answer is likely Y because of protocol rule Z",
+    "disappearing_items": "Items/trades/positions can disappear due to: [list automatic closure conditions]",
+    "unexpected_closure": "Positions close automatically when: [list all auto-close triggers]"
   }
 }
 
-### GUIDELINES:
-- Intents should be UPPERCASE (e.g., TRADING, COMBAT, BILLING)
-- Entity categories should be UPPERCASE (e.g., ASSETS, CHARACTERS, PLANS)
-- Include at least 3-5 entities per category
-- SlangMap should include common abbreviations and colloquial terms
-- Be specific to the domain of the document
+### CRITICAL GUIDELINES:
+- LIFECYCLE_RULES must contain SPECIFIC protocol behaviors, not generic advice
+- For TERMINATION, ALWAYS include: automatic closure conditions, time limits, liquidation rules
+- For edge_cases, think: "If a user's trade disappeared, what PROTOCOL reasons could cause this?"
+- Include numeric thresholds where mentioned (e.g., "Max 20x leverage overnight")
+- These rules will be injected into the AI's reasoning to prevent generic answers
 
 Output ONLY valid JSON, no explanations.`;
 
@@ -467,9 +480,24 @@ Content: ${r.pageContent}
             systemPrompt = systemPrompt.replace(/{botName}/g, cfg.ai?.botName || "Veritas");
             systemPrompt = systemPrompt.replace(/{projectName}/g, cfg.projectName || "Ostium");
 
-            // 2. Inject Lifecycle Rule
+            // 2. Inject Lifecycle Rule + Edge Cases for relevant intents
             const lifecycleRule = cfg.ai?.lifecycle_rules?.[analysis.intent] || "No specific lifecycle constraints.";
-            systemPrompt = systemPrompt.replace(/{LIFECYCLE_RULE}/g, lifecycleRule);
+            let ruleBlock = lifecycleRule;
+
+            // For TROUBLESHOOTING or TERMINATION, also inject edge_cases
+            if (["TROUBLESHOOTING", "TERMINATION"].includes(analysis.intent) && cfg.ai?.edge_cases) {
+                const edgeCases = cfg.ai.edge_cases;
+                ruleBlock += `\n\n**IMPORTANT EDGE CASES:**`;
+                if (edgeCases.disappearing_items) {
+                    ruleBlock += `\n- Items/trades can disappear due to: ${edgeCases.disappearing_items}`;
+                }
+                if (edgeCases.unexpected_closure) {
+                    ruleBlock += `\n- Automatic closure triggers: ${edgeCases.unexpected_closure}`;
+                }
+                ruleBlock += `\n\nWhen a user asks about missing items or unexpected closures, ALWAYS check these protocol-specific causes FIRST before giving generic troubleshooting advice.`;
+            }
+
+            systemPrompt = systemPrompt.replace(/{LIFECYCLE_RULE}/g, ruleBlock);
 
             // 3. Inject Context
             let finalPrompt = systemPrompt;
