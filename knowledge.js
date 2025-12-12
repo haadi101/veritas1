@@ -347,16 +347,30 @@ export function searchFacts(guildId, query) {
 
                     // 🛡️ VALIDATE: Check if this URL actually exists in the knowledge base
                     const urlMatch = answer.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/i);
+                    console.log(`🔍 DEBUG: urlMatch = ${JSON.stringify(urlMatch)}`);
+
                     if (urlMatch) {
                         const docPath = `./data/knowledge_bases/${guildId}/knowledge.txt`;
+                        console.log(`🔍 DEBUG: docPath = ${docPath}`);
+                        console.log(`🔍 DEBUG: File exists = ${fs.existsSync(docPath)}`);
+
                         if (fs.existsSync(docPath)) {
                             const fullDoc = fs.readFileSync(docPath, 'utf-8');
                             const urlDomain = urlMatch[0].toLowerCase().split('/')[2];
+                            console.log(`🔍 DEBUG: URL domain = ${urlDomain}`);
+                            console.log(`🔍 DEBUG: Domain in doc = ${fullDoc.toLowerCase().includes(urlDomain)}`);
+
                             if (!fullDoc.toLowerCase().includes(urlDomain)) {
                                 console.log(`🛡️ FACT BLOCKED: ${urlMatch[0]} domain "${urlDomain}" not in knowledge.txt`);
                                 return null; // Let the query go through normal RAG instead
+                            } else {
+                                console.log(`✅ URL VALID: Domain "${urlDomain}" found in knowledge.txt`);
                             }
+                        } else {
+                            console.log(`⚠️ DEBUG: File not found at ${docPath}`);
                         }
+                    } else {
+                        console.log(`⚠️ DEBUG: No URL found in answer`);
                     }
 
                     return answer;
