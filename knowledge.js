@@ -189,13 +189,13 @@ export async function extractFactsWithGPT(text) {
     // Take first 12000 chars for fact extraction (fits in context window)
     const sample = text.substring(0, 12000);
 
-    const prompt = `You are a Fact Extraction AI. Read this document and extract ALL key facts.
+    const prompt = `You are a Fact Extraction AI. Read this document and extract ALL key facts that are ACTUALLY PRESENT in the document.
 
-### DOCUMENT:
+### DOCUMENT TO ANALYZE:
 ${sample}
 
-### EXTRACT THE FOLLOWING (if present):
-1. **website** - Official website URL
+### EXTRACT THE FOLLOWING (if present in the document):
+1. **website** - Official website URL (the actual URL from the document)
 2. **blockchain** - Which blockchain(s) the project is built on
 3. **tokens** - Token names and symbols
 4. **contracts** - Any contract addresses (0x...)
@@ -205,31 +205,27 @@ ${sample}
 8. **key_numbers** - Important statistics (TVL, users, prices, etc.)
 9. **urls** - ALL URLs found in the document
 
-### OUTPUT FORMAT (JSON ONLY):
+### OUTPUT FORMAT (JSON):
+Return a JSON object with the facts you extracted. Example structure:
 {
-  "website": "https://example.com",
-  "blockchain": ["Solana"],
-  "tokens": [{"name": "TOKEN", "symbol": "TKN"}],
-  "contracts": ["0x123..."],
-  "socials": {"discord": "...", "twitter": "...", "telegram": "..."},
-  "team": [{"name": "Name", "role": "Role"}],
-  "launch_date": "2024",
-  "key_numbers": {"tvl": "$1M", "users": "10000"},
-  "urls": ["https://...", "https://..."],
+  "website": "[actual URL from document]",
+  "blockchain": ["[actual blockchain name]"],
+  "tokens": [{"name": "[actual token name]", "symbol": "[actual symbol]"}],
+  "urls": ["[actual URLs from document]"],
   "quick_facts": {
-    "What is the official website?": "https://example.com",
-    "What blockchain is this on?": "Solana",
-    "What are the token symbols?": "TKN, GOV"
+    "What is the official website?": "[actual website URL]",
+    "What blockchain is this on?": "[actual blockchain name]"
   }
 }
 
 ### CRITICAL RULES:
-- Only include fields that have actual values in the document
-- For "quick_facts", create Q&A pairs for the most common questions users would ask
-- Include ALL URLs you find in the document
-- If a fact is not present, omit that field entirely
+⚠️ ONLY extract facts that are ACTUALLY in the document above
+⚠️ DO NOT use placeholder values like "example.com" or made-up data
+⚠️ If a fact is NOT in the document, OMIT that field entirely
+⚠️ For "quick_facts", create Q&A pairs using REAL facts from the document
+⚠️ Extract ALL URLs you find (they usually start with https://)
 
-Output ONLY valid JSON, no explanations.`;
+Output ONLY valid JSON with real facts from the document, no explanations.`;
 
     try {
         const response = await getModel("gpt-4o-mini").invoke([{ role: "user", content: prompt }]);
@@ -239,6 +235,12 @@ Output ONLY valid JSON, no explanations.`;
         const jsonMatch = content.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
             const facts = JSON.parse(jsonMatch[0]);
+
+            // Validate: remove any placeholder/example values that slipped through
+            if (facts.website && (facts.website.includes("example.com") || facts.website.includes("[") || facts.website.includes("actual"))) {
+                delete facts.website;
+            }
+
             console.log(`✅ GPT extracted facts:`, Object.keys(facts).join(", "));
             return facts;
         }
