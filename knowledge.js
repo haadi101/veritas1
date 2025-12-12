@@ -450,7 +450,7 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
             const intent = analysis.intent || "";
 
             // Build comprehensive search query
-            const searchQuery = [
+            let searchQuery = [
                 sanitizedQuestion,
                 ...synonyms,
                 ...entities,
@@ -459,10 +459,26 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
                 `General ${category} Rules`
             ].filter(Boolean).join(" ");
 
+            // 🚀 FACTUAL BOOST: Add extra terms to help find simple facts
+            if (analysis.query_type === "FACTUAL") {
+                const lowerQ = sanitizedQuestion.toLowerCase();
+                if (lowerQ.includes("website") || lowerQ.includes("url") || lowerQ.includes("link")) {
+                    searchQuery += " website url http https reference official link";
+                }
+                if (lowerQ.includes("email") || lowerQ.includes("contact")) {
+                    searchQuery += " email contact support reference";
+                }
+                if (lowerQ.includes("twitter") || lowerQ.includes("discord") || lowerQ.includes("social")) {
+                    searchQuery += " twitter discord telegram social media community";
+                }
+            }
+
             console.log(`🔍 SEARCH: "${searchQuery.substring(0, 100)}..."`);
 
-            const candidates = await vectorStore.similaritySearch(searchQuery, 15);
-            console.log(`📚 Retrieved ${candidates.length} chunks`);
+            // Retrieve more chunks for FACTUAL queries to increase hit rate
+            const chunkCount = analysis.query_type === "FACTUAL" ? 25 : 15;
+            const candidates = await vectorStore.similaritySearch(searchQuery, chunkCount);
+            console.log(`📚 Retrieved ${candidates.length} chunks (${analysis.query_type} mode)`);
 
             // Log chunk sections for debugging
             if (candidates.length > 0) {
