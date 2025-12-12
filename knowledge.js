@@ -350,7 +350,7 @@ export function searchFacts(guildId, query) {
                     console.log(`🔍 DEBUG: urlMatch = ${JSON.stringify(urlMatch)}`);
 
                     if (urlMatch) {
-                        const docPath = `./data/knowledge_bases/${guildId}/knowledge.txt`;
+                        const docPath = `./data/knowledge_bases/${guildId}/source.txt`;
                         console.log(`🔍 DEBUG: docPath = ${docPath}`);
                         console.log(`🔍 DEBUG: File exists = ${fs.existsSync(docPath)}`);
 
@@ -389,7 +389,7 @@ export function searchFacts(guildId, query) {
             // Check urls array first (most common extraction)
             if (facts.urls && facts.urls.length > 0) {
                 // 🛡️ VALIDATE: Only return URLs that actually exist in knowledge.txt
-                const docPath = `./data/knowledge_bases/${guildId}/knowledge.txt`;
+                const docPath = `./data/knowledge_bases/${guildId}/source.txt`;
                 let validUrls = facts.urls;
 
                 if (fs.existsSync(docPath)) {
@@ -423,7 +423,7 @@ export function searchFacts(guildId, query) {
             // Fallback to website field
             if (facts.website) {
                 // 🛡️ VALIDATE website field too
-                const docPath = `./data/knowledge_bases/${guildId}/knowledge.txt`;
+                const docPath = `./data/knowledge_bases/${guildId}/source.txt`;
                 if (fs.existsSync(docPath)) {
                     const fullDoc = fs.readFileSync(docPath, 'utf-8').toLowerCase();
                     const urlDomain = facts.website.toLowerCase().split('/')[2];
@@ -512,7 +512,7 @@ function validateResponseUrls(response, context, guildId = null) {
 
     if (guildId) {
         try {
-            const docPath = `./data/knowledge_bases/${guildId}/knowledge.txt`;
+            const docPath = `./data/knowledge_bases/${guildId}/source.txt`;
             if (fs.existsSync(docPath)) {
                 const fullDoc = fs.readFileSync(docPath, 'utf-8');
                 allKnownUrls = fullDoc.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
