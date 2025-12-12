@@ -189,13 +189,13 @@ export async function extractFactsWithGPT(text) {
     // Take first 12000 chars for fact extraction (fits in context window)
     const sample = text.substring(0, 12000);
 
-    const prompt = `You are a Fact Extraction AI. Read this document and extract ALL key facts.
+    const prompt = `You are a Fact Extraction AI. Read this document and extract ALL key facts that are ACTUALLY PRESENT in the document.
 
-### DOCUMENT:
+### DOCUMENT TO ANALYZE:
 ${sample}
 
-### EXTRACT THE FOLLOWING (if present):
-1. **website** - Official website URL
+### EXTRACT THE FOLLOWING (if present in the document):
+1. **website** - Official website URL (the actual URL from the document)
 2. **blockchain** - Which blockchain(s) the project is built on
 3. **tokens** - Token names and symbols
 4. **contracts** - Any contract addresses (0x...)
@@ -205,31 +205,27 @@ ${sample}
 8. **key_numbers** - Important statistics (TVL, users, prices, etc.)
 9. **urls** - ALL URLs found in the document
 
-### OUTPUT FORMAT (JSON ONLY):
+### OUTPUT FORMAT (JSON):
+Return a JSON object with the facts you extracted. Example structure:
 {
-  "website": "https://example.com",
-  "blockchain": ["Solana"],
-  "tokens": [{"name": "TOKEN", "symbol": "TKN"}],
-  "contracts": ["0x123..."],
-  "socials": {"discord": "...", "twitter": "...", "telegram": "..."},
-  "team": [{"name": "Name", "role": "Role"}],
-  "launch_date": "2024",
-  "key_numbers": {"tvl": "$1M", "users": "10000"},
-  "urls": ["https://...", "https://..."],
+  "website": "[actual URL from document]",
+  "blockchain": ["[actual blockchain name]"],
+  "tokens": [{"name": "[actual token name]", "symbol": "[actual symbol]"}],
+  "urls": ["[actual URLs from document]"],
   "quick_facts": {
-    "What is the official website?": "https://example.com",
-    "What blockchain is this on?": "Solana",
-    "What are the token symbols?": "TKN, GOV"
+    "What is the official website?": "[actual website URL]",
+    "What blockchain is this on?": "[actual blockchain name]"
   }
 }
 
 ### CRITICAL RULES:
-- Only include fields that have actual values in the document
-- For "quick_facts", create Q&A pairs for the most common questions users would ask
-- Include ALL URLs you find in the document
-- If a fact is not present, omit that field entirely
+⚠️ ONLY extract facts that are ACTUALLY in the document above
+⚠️ DO NOT use placeholder values like "example.com" or made-up data
+⚠️ If a fact is NOT in the document, OMIT that field entirely
+⚠️ For "quick_facts", create Q&A pairs using REAL facts from the document
+⚠️ Extract ALL URLs you find (they usually start with https://)
 
-Output ONLY valid JSON, no explanations.`;
+Output ONLY valid JSON with real facts from the document, no explanations.`;
 
     try {
         const response = await getModel("gpt-4o-mini").invoke([{ role: "user", content: prompt }]);
@@ -239,6 +235,54 @@ Output ONLY valid JSON, no explanations.`;
         const jsonMatch = content.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
             const facts = JSON.parse(jsonMatch[0]);
+
+            // 🔒 ANTI-HALLUCINATION: Get actual URLs from document using regex
+            const actualUrls = (text.match(/https?:\/\/[^\s\)\]\>\"\']+/gi) || []).map(u => u.toLowerCase());
+
+            // Validate: remove any placeholder/example values that slipped through
+            if (facts.website && (facts.website.includes("example.com") || facts.website.includes("[") || facts.website.includes("actual"))) {
+                delete facts.website;
+            }
+
+            // 🔒 Validate website: must actually exist in document
+            if (facts.website) {
+                const websiteLower = facts.website.toLowerCase();
+                const websiteExists = actualUrls.some(u => u.includes(websiteLower.split("/")[2]) || websiteLower.includes(u.split("/")[2]));
+                if (!websiteExists) {
+                    console.log(`⚠️ GPT hallucinated website: ${facts.website} - removing`);
+                    delete facts.website;
+                }
+            }
+
+            // 🔒 Validate urls array: filter out hallucinated URLs
+            if (facts.urls && Array.isArray(facts.urls)) {
+                facts.urls = facts.urls.filter(url => {
+                    const urlDomain = url.toLowerCase().split("/")[2];
+                    return actualUrls.some(u => u.includes(urlDomain));
+                });
+            }
+
+            // 🔒 If website was hallucinated, try to find a real one from actual URLs
+            if (!facts.website && actualUrls.length > 0) {
+                // Look for a "main" website (not API, not docs, not social media)
+                const mainSite = actualUrls.find(u =>
+                    !u.includes("/api") &&
+                    !u.includes("backend") &&
+                    !u.includes("twitter.com") &&
+                    !u.includes("discord") &&
+                    !u.includes("telegram") &&
+                    !u.includes("github.com") &&
+                    !u.includes("medium.com")
+                );
+                if (mainSite) {
+                    facts.website = mainSite;
+                    console.log(`📍 Using regex-detected website: ${mainSite}`);
+                }
+            }
+
+            // Always include actual URLs from document
+            facts.urls = [...new Set([...(facts.urls || []), ...actualUrls])];
+
             console.log(`✅ GPT extracted facts:`, Object.keys(facts).join(", "));
             return facts;
         }
@@ -381,6 +425,56 @@ export function searchFacts(guildId, query) {
     }
 }
 
+// --- 🛡️ ANTI-HALLUCINATION: URL VALIDATOR ---
+/**
+ * Validates URLs in the response against the actual context
+ * Removes any hallucinated URLs that don't exist in the knowledge base
+ */
+function validateResponseUrls(response, context) {
+    if (!response || !context) return response;
+
+    // Extract all URLs from the response
+    const responseUrls = response.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
+    if (responseUrls.length === 0) return response;
+
+    // Extract all URLs from the context (the actual knowledge base content)
+    const contextUrls = context.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
+    const contextUrlsLower = contextUrls.map(u => u.toLowerCase().replace(/\/+$/, '')); // Normalize
+
+    let validatedResponse = response;
+    let hallucinatedCount = 0;
+
+    for (const url of responseUrls) {
+        const urlLower = url.toLowerCase().replace(/\/+$/, '');
+        const urlDomain = urlLower.split('/')[2]; // Extract domain
+
+        // Check if URL or its domain exists in context
+        const isValid = contextUrlsLower.some(contextUrl => {
+            const contextDomain = contextUrl.split('/')[2];
+            // Match if: exact URL match, or same domain
+            return contextUrl === urlLower ||
+                contextUrl.startsWith(urlLower) ||
+                urlLower.startsWith(contextUrl) ||
+                contextDomain === urlDomain;
+        });
+
+        if (!isValid) {
+            console.log(`🛡️ HALLUCINATION BLOCKED: Removing fabricated URL: ${url}`);
+            // Replace the hallucinated URL with a note
+            validatedResponse = validatedResponse.replace(
+                new RegExp(url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
+                '[URL not found in knowledge base]'
+            );
+            hallucinatedCount++;
+        }
+    }
+
+    if (hallucinatedCount > 0) {
+        console.log(`🛡️ ANTI-HALLUCINATION: Blocked ${hallucinatedCount} fabricated URL(s)`);
+    }
+
+    return validatedResponse;
+}
 
 export async function initKnowledgeBase(guildId) {
     if (!guildId) return;
@@ -712,8 +806,13 @@ Content: ${r.pageContent}
             // STEP 3: REASONING (Generate Answer)
             // ---------------------------------------------------------
 
-            // 🚀 FAST LANE: For simple factual queries, use direct extraction
-            if (analysis.query_type === "FACTUAL") {
+            // 🛑 BYPASS CHECK: Don't use Fast Lane for greetings or meta-questions
+            const lowerQuestion = sanitizedQuestion.toLowerCase().trim();
+            const isGreeting = /^(hi|hello|hey|yo|sup|greetings|good morning|good afternoon|good evening|howdy|hola|what'?s up)[\s!?.]*$/i.test(lowerQuestion);
+            const isMetaQuestion = /^(who are you|what are you|what can you do|how do you work|tell me about yourself|introduce yourself|what is your name|what'?s your name)[\s!?.]*$/i.test(lowerQuestion);
+
+            // 🚀 FAST LANE: For simple factual queries (NOT greetings or meta-questions)
+            if (analysis.query_type === "FACTUAL" && !isGreeting && !isMetaQuestion) {
                 console.log("🚀 FAST LANE: Using direct extraction for factual query");
 
                 const fastPrompt = `You are a helpful assistant. Answer the user's question directly using ONLY the information in the CONTEXT below.
@@ -734,9 +833,18 @@ ${sanitizedQuestion}
 Answer:`;
 
                 const fastResponse = await getModel("gpt-4o-mini").invoke([{ role: "user", content: fastPrompt }]);
-                console.log("✅ Fast Lane response generated");
-                return fastResponse.content.trim();
+                let fastAnswer = fastResponse.content.trim();
+
+                // 🛡️ ANTI-HALLUCINATION: Validate any URLs in the response
+                fastAnswer = validateResponseUrls(fastAnswer, context);
+
+                console.log("✅ Fast Lane response generated (URLs validated)");
+                return fastAnswer;
             }
+
+            // Log if bypassing Fast Lane
+            if (isGreeting) console.log("👋 GREETING DETECTED: Using Reasoning Lane with system prompt");
+            if (isMetaQuestion) console.log("🤖 META QUESTION: Using Reasoning Lane with system prompt");
 
             // 🧠 REASONING LANE: For complex queries, use full analysis
             console.log("🧠 REASONING LANE: Using full analysis for complex query");
@@ -795,6 +903,9 @@ Answer:`;
 
             // Clean up "Final Answer:" prefix if present
             answer = answer.replace(/^Final Answer:\s*/i, "");
+
+            // 🛡️ ANTI-HALLUCINATION: Validate URLs in reasoning response too
+            answer = validateResponseUrls(answer, context);
 
             return answer;
 

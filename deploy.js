@@ -189,7 +189,9 @@ function getUsage(guildId) {
 }
 
 function isTicketChannel(channel) {
-  return channel?.name?.startsWith("ticket-") || channel?.name?.startsWith("🔴-help-");
+  // Recognize both channel-based and thread-based tickets
+  const isTicketName = channel?.name?.startsWith("ticket-") || channel?.name?.startsWith("🔴-help-");
+  return isTicketName; // Works for both channels and threads
 }
 
 /* ---------------------------- COMMANDS DEFINITION ---------------------------- */
@@ -563,11 +565,13 @@ async function startBot(token, clientId, isMaster = false) {
 
           await db.softDeleteTicket(interaction.channel.id);
 
-          // 🎫 For threads: archive and lock. For channels: delete
+          // 🎫 THREAD CLOSE: Archive and lock instead of delete
+          // This preserves the transcript and allows mods to review if needed
           if (interaction.channel.isThread()) {
             await interaction.channel.setArchived(true);
             await interaction.channel.setLocked(true);
           } else {
+            // Fallback for legacy channel-based tickets
             setTimeout(() => interaction.channel.delete().catch(() => { }), 3000);
           }
         }
@@ -627,15 +631,20 @@ async function startBot(token, clientId, isMaster = false) {
 
         // 🎫 CREATE PRIVATE THREAD (instead of channel)
         // Private threads (type 12) don't count toward the 50 channel limit!
+        // They auto-archive after inactivity and are hidden from non-members
         const ticket = await supportChannel.threads.create({
           name: threadName,
-          autoArchiveDuration: 1440, // 24 hours
+          autoArchiveDuration: 1440, // 24 hours (can be 60, 1440, 4320, 10080)
           type: 12, // PrivateThread
           reason: `Support ticket for ${member.user.tag}`
         });
 
-        // Add the user to the thread
+        // Add the user and mod role to the thread
         await ticket.members.add(member.id);
+        if (cfg.modRoleId) {
+          // Note: Can't add roles directly to threads, but role members with
+          // "Manage Threads" permission can see private threads in the channel
+        }
 
         const row = new ActionRowBuilder().addComponents(
           new ButtonBuilder().setCustomId("request_human").setLabel("Request Human").setStyle(ButtonStyle.Primary).setEmoji("👤"),
