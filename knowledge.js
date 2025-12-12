@@ -806,10 +806,35 @@ Content: ${r.pageContent}
             // STEP 3: REASONING (Generate Answer)
             // ---------------------------------------------------------
 
-            // 🛑 BYPASS CHECK: Don't use Fast Lane for greetings or meta-questions
+            // 🛑 BYPASS CHECK: Don't use Fast Lane for greetings, meta-questions, or chitchat
             const lowerQuestion = sanitizedQuestion.toLowerCase().trim();
             const isGreeting = /^(hi|hello|hey|yo|sup|greetings|good morning|good afternoon|good evening|howdy|hola|what'?s up)[\s!?.]*$/i.test(lowerQuestion);
             const isMetaQuestion = /^(who are you|what are you|what can you do|how do you work|tell me about yourself|introduce yourself|what is your name|what'?s your name)[\s!?.]*$/i.test(lowerQuestion);
+
+            // 🗣️ CHITCHAT DETECTION: Casual conversation that doesn't need KB search
+            const isChitchat = /^(how are you|how'?s it going|how do you do|how are you doing|are you okay|you good|what'?s good|how'?s your day|nice to meet you|thanks|thank you|goodbye|bye|see you|good night|gn|have a good day|have a nice day|take care|cheers|cool|okay|ok|great|awesome|nice|lol|haha|hehe)[\s!?.]*$/i.test(lowerQuestion);
+
+            // 🎭 DIRECT RESPONSES for chitchat (no KB search needed)
+            if (isChitchat) {
+                console.log("💬 CHITCHAT: Responding directly without KB search");
+                const projectName = cfg.projectName || "the platform";
+
+                // Friendly responses based on type
+                if (/how are you|how'?s it going|how do you do|how are you doing/i.test(lowerQuestion)) {
+                    return `I'm doing great, thanks for asking! 😊 I'm here to help you with any questions about ${projectName}. What would you like to know?`;
+                }
+                if (/thanks|thank you|cheers/i.test(lowerQuestion)) {
+                    return `You're welcome! Let me know if you have any other questions about ${projectName}. 👍`;
+                }
+                if (/goodbye|bye|see you|good night|gn|take care|have a (good|nice) day/i.test(lowerQuestion)) {
+                    return `Goodbye! Feel free to come back anytime if you have more questions. Take care! 👋`;
+                }
+                if (/nice to meet you/i.test(lowerQuestion)) {
+                    return `Nice to meet you too! I'm here to help with any questions about ${projectName}. What can I assist you with?`;
+                }
+                // Generic acknowledgment
+                return `Got it! Is there anything specific about ${projectName} I can help you with?`;
+            }
 
             // 🚀 FAST LANE: For simple factual queries (NOT greetings or meta-questions)
             if (analysis.query_type === "FACTUAL" && !isGreeting && !isMetaQuestion) {
