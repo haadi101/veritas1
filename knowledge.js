@@ -178,6 +178,144 @@ function sanitizeUserInput(input) {
     return sanitized;
 }
 
+// --- 🔍 FACT EXTRACTION & SEARCH (Hybrid Search for Exact Matches) ---
+/**
+ * Extract URLs, contract addresses, emails, and labeled facts from document
+ * Called during document upload to populate facts.json
+ */
+export function extractFacts(text) {
+    const facts = {
+        urls: [],
+        contracts: [],
+        emails: [],
+        labeled: {} // "Official Website: X" -> { label: "Official Website", value: "X" }
+    };
+
+    // Extract URLs
+    const urlMatches = text.match(/https?:\/\/[^\s\)\]\>\"\']+/gi) || [];
+    facts.urls = [...new Set(urlMatches)]; // Dedupe
+
+    // Extract contract addresses (0x...)
+    const contractMatches = text.match(/0x[a-fA-F0-9]{40,64}/g) || [];
+    facts.contracts = [...new Set(contractMatches)];
+
+    // Extract emails
+    const emailMatches = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
+    facts.emails = [...new Set(emailMatches)];
+
+    // Extract labeled facts (patterns like "Website: https://...", "Token: ATLAS")
+    const labeledPatterns = [
+        /(?:official\s+)?website[:\s]+([^\n\r]+)/gi,
+        /(?:official\s+)?url[:\s]+([^\n\r]+)/gi,
+        /blockchain[:\s]+([^\n\r]+)/gi,
+        /token[s]?[:\s]+([^\n\r]+)/gi,
+        /contract\s*(?:address)?[:\s]+([^\n\r]+)/gi,
+        /email[:\s]+([^\n\r]+)/gi,
+        /discord[:\s]+([^\n\r]+)/gi,
+        /twitter[:\s]+([^\n\r]+)/gi,
+        /telegram[:\s]+([^\n\r]+)/gi,
+    ];
+
+    for (const pattern of labeledPatterns) {
+        let match;
+        const patternCopy = new RegExp(pattern.source, pattern.flags); // Reset lastIndex
+        while ((match = patternCopy.exec(text)) !== null) {
+            const fullMatch = match[0].toLowerCase();
+            const value = match[1].trim();
+
+            // Determine label from the match
+            let label = "unknown";
+            if (fullMatch.includes("website") || fullMatch.includes("url")) label = "website";
+            else if (fullMatch.includes("blockchain")) label = "blockchain";
+            else if (fullMatch.includes("token")) label = "token";
+            else if (fullMatch.includes("contract")) label = "contract";
+            else if (fullMatch.includes("email")) label = "email";
+            else if (fullMatch.includes("discord")) label = "discord";
+            else if (fullMatch.includes("twitter")) label = "twitter";
+            else if (fullMatch.includes("telegram")) label = "telegram";
+
+            if (!facts.labeled[label]) facts.labeled[label] = [];
+            facts.labeled[label].push(value);
+        }
+    }
+
+    console.log(`📋 Extracted ${facts.urls.length} URLs, ${facts.contracts.length} contracts, ${Object.keys(facts.labeled).length} labeled facts`);
+    return facts;
+}
+
+/**
+ * Search extracted facts for a query
+ * Returns matching facts if found, null otherwise
+ */
+export function searchFacts(guildId, query) {
+    const factsPath = `./data/knowledge_bases/${guildId}/facts.json`;
+    if (!fs.existsSync(factsPath)) return null;
+
+    try {
+        const facts = JSON.parse(fs.readFileSync(factsPath, 'utf-8'));
+        const lowerQ = query.toLowerCase();
+
+        // Check for URL/website queries
+        if (lowerQ.includes("website") || lowerQ.includes("url") || lowerQ.includes("link")) {
+            if (facts.labeled?.website?.length > 0) {
+                return `The official website is: ${facts.labeled.website[0]}`;
+            }
+            if (facts.urls?.length > 0) {
+                // Find the most likely "official" URL
+                const officialUrl = facts.urls.find(u =>
+                    u.includes(lowerQ.split(/\s+/).find(w => w.length > 3 && !["what", "the", "for", "official", "website"].includes(w)) || "")
+                ) || facts.urls[0];
+                return `Found URL: ${officialUrl}`;
+            }
+        }
+
+        // Check for contract address queries
+        if (lowerQ.includes("contract") || lowerQ.includes("address") || lowerQ.includes("0x")) {
+            if (facts.labeled?.contract?.length > 0) {
+                return `Contract address: ${facts.labeled.contract.join(", ")}`;
+            }
+            if (facts.contracts?.length > 0) {
+                return `Found contract addresses:\n${facts.contracts.slice(0, 5).join("\n")}`;
+            }
+        }
+
+        // Check for blockchain queries
+        if (lowerQ.includes("blockchain") || lowerQ.includes("chain") || lowerQ.includes("network")) {
+            if (facts.labeled?.blockchain?.length > 0) {
+                return `Blockchain: ${facts.labeled.blockchain[0]}`;
+            }
+        }
+
+        // Check for token queries
+        if (lowerQ.includes("token") || lowerQ.includes("symbol") || lowerQ.includes("ticker")) {
+            if (facts.labeled?.token?.length > 0) {
+                return `Token(s): ${facts.labeled.token[0]}`;
+            }
+        }
+
+        // Check for social media queries
+        if (lowerQ.includes("discord")) {
+            if (facts.labeled?.discord?.length > 0) return `Discord: ${facts.labeled.discord[0]}`;
+        }
+        if (lowerQ.includes("twitter") || lowerQ.includes("x.com")) {
+            if (facts.labeled?.twitter?.length > 0) return `Twitter: ${facts.labeled.twitter[0]}`;
+        }
+        if (lowerQ.includes("telegram")) {
+            if (facts.labeled?.telegram?.length > 0) return `Telegram: ${facts.labeled.telegram[0]}`;
+        }
+        if (lowerQ.includes("email")) {
+            if (facts.labeled?.email?.length > 0) return `Email: ${facts.labeled.email[0]}`;
+            if (facts.emails?.length > 0) return `Email: ${facts.emails[0]}`;
+        }
+
+        return null; // No direct match found
+    } catch (e) {
+        console.error("⚠️ Error searching facts:", e.message);
+        return null;
+    }
+}
+
+
 export async function initKnowledgeBase(guildId) {
     if (!guildId) return;
     const dir = `./data/knowledge_bases/${guildId}`;
@@ -443,6 +581,17 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
             // ---------------------------------------------------------
             // STEP 2: RETRIEVAL (Search Vector DB)
             // ---------------------------------------------------------
+
+            // 🎯 FACT SEARCH: For FACTUAL queries, try direct fact lookup first
+            if (analysis.query_type === "FACTUAL") {
+                const factResult = searchFacts(guildId, sanitizedQuestion);
+                if (factResult) {
+                    console.log("🎯 FACT SEARCH: Found direct match in facts.json!");
+                    return factResult;
+                }
+                console.log("🎯 FACT SEARCH: No direct match, falling back to vector search");
+            }
+
             // Construct a rich search query with all terms
             const synonyms = analysis.synonyms || [];
             const entities = analysis.entities || [];

@@ -16,7 +16,7 @@ import * as db from './db.js';
 import { readJSON, writeJSON } from "./file.js";
 import { PROJECT_CONFIG, WORKSPACES_FILE, RULES_FILE, USAGE_FILE } from "./config.js";
 import { detectGreeting, sendSmart } from "./util.js";
-import { initKnowledgeBase, getAnswerFromKnowledgeBase, generateAutoConfig, loadServerConfig, checkRateLimit } from "./knowledge.js";
+import { initKnowledgeBase, getAnswerFromKnowledgeBase, generateAutoConfig, loadServerConfig, checkRateLimit, extractFacts } from "./knowledge.js";
 import { startArchiver } from "./transcript-archiver.js";
 
 const OWNER_ID = process.env.OWNER_ID;
@@ -1100,6 +1100,10 @@ async function startBot(token, clientId, isMaster = false) {
             await interaction.editReply(`📊 Created ${finalDocs.length} chunks. Now analyzing document...`);
 
             const autoConfig = await generateAutoConfig(text, guildId);
+
+            // 📋 EXTRACT FACTS for hybrid search (URLs, contracts, etc.)
+            const facts = extractFacts(text);
+            fs.writeFileSync(path.join(dir, "facts.json"), JSON.stringify(facts, null, 2));
 
             if (autoConfig) {
               const intentsCount = Object.keys(autoConfig.intents || {}).length;
