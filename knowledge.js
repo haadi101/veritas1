@@ -427,43 +427,78 @@ export function searchFacts(guildId, query) {
 
 // --- 🛡️ ANTI-HALLUCINATION: URL VALIDATOR ---
 /**
- * Validates URLs in the response against the actual context
+ * Validates URLs in the response against the FULL knowledge base document
  * Removes any hallucinated URLs that don't exist in the knowledge base
+ * @param {string} response - The LLM response to validate
+ * @param {string} context - The retrieved context chunks (fallback)
+ * @param {string} guildId - The guild ID to load full document
  */
-function validateResponseUrls(response, context) {
-    if (!response || !context) return response;
+function validateResponseUrls(response, context, guildId = null) {
+    if (!response) return response;
 
     // Extract all URLs from the response
     const responseUrls = response.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
     if (responseUrls.length === 0) return response;
 
-    // Extract all URLs from the context (the actual knowledge base content)
-    const contextUrls = context.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
-    const contextUrlsLower = contextUrls.map(u => u.toLowerCase().replace(/\/+$/, '')); // Normalize
+    // Try to load ALL URLs from the full document (most reliable)
+    let allKnownUrls = [];
+
+    if (guildId) {
+        try {
+            const docPath = `./data/knowledge_bases/${guildId}/knowledge.txt`;
+            if (fs.existsSync(docPath)) {
+                const fullDoc = fs.readFileSync(docPath, 'utf-8');
+                allKnownUrls = fullDoc.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
+                console.log(`📋 URL VALIDATOR: Loaded ${allKnownUrls.length} URLs from full document`);
+            }
+        } catch (e) {
+            console.log(`⚠️ Could not load full document for URL validation`);
+        }
+    }
+
+    // Fallback to context if full doc not available
+    if (allKnownUrls.length === 0 && context) {
+        allKnownUrls = context.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
+    }
+
+    if (allKnownUrls.length === 0) {
+        console.log(`⚠️ URL VALIDATOR: No URLs found in KB - blocking all URLs in response`);
+        // If no URLs in KB, any URL in response is hallucinated
+        let validatedResponse = response;
+        for (const url of responseUrls) {
+            validatedResponse = validatedResponse.replace(
+                new RegExp(url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
+                '[URL not available in knowledge base]'
+            );
+        }
+        return validatedResponse;
+    }
+
+    // Normalize all known URLs and extract domains
+    const knownDomains = new Set();
+    for (const url of allKnownUrls) {
+        try {
+            const domain = url.toLowerCase().split('/')[2];
+            if (domain) knownDomains.add(domain);
+        } catch { }
+    }
+    console.log(`📋 Known domains: ${[...knownDomains].slice(0, 5).join(', ')}${knownDomains.size > 5 ? '...' : ''}`);
 
     let validatedResponse = response;
     let hallucinatedCount = 0;
 
     for (const url of responseUrls) {
-        const urlLower = url.toLowerCase().replace(/\/+$/, '');
-        const urlDomain = urlLower.split('/')[2]; // Extract domain
+        const urlDomain = url.toLowerCase().split('/')[2];
 
-        // Check if URL or its domain exists in context
-        const isValid = contextUrlsLower.some(contextUrl => {
-            const contextDomain = contextUrl.split('/')[2];
-            // Match if: exact URL match, or same domain
-            return contextUrl === urlLower ||
-                contextUrl.startsWith(urlLower) ||
-                urlLower.startsWith(contextUrl) ||
-                contextDomain === urlDomain;
-        });
+        // Check if this domain exists in our known domains
+        const isValid = knownDomains.has(urlDomain) ||
+            [...knownDomains].some(d => d.includes(urlDomain) || urlDomain.includes(d));
 
         if (!isValid) {
-            console.log(`🛡️ HALLUCINATION BLOCKED: Removing fabricated URL: ${url}`);
-            // Replace the hallucinated URL with a note
+            console.log(`🛡️ HALLUCINATION BLOCKED: ${url} (domain: ${urlDomain})`);
             validatedResponse = validatedResponse.replace(
                 new RegExp(url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
-                '[URL not found in knowledge base]'
+                '[URL not available in knowledge base]'
             );
             hallucinatedCount++;
         }
@@ -861,7 +896,7 @@ Answer:`;
                 let fastAnswer = fastResponse.content.trim();
 
                 // 🛡️ ANTI-HALLUCINATION: Validate any URLs in the response
-                fastAnswer = validateResponseUrls(fastAnswer, context);
+                fastAnswer = validateResponseUrls(fastAnswer, context, guildId);
 
                 console.log("✅ Fast Lane response generated (URLs validated)");
                 return fastAnswer;
@@ -930,7 +965,7 @@ Answer:`;
             answer = answer.replace(/^Final Answer:\s*/i, "");
 
             // 🛡️ ANTI-HALLUCINATION: Validate URLs in reasoning response too
-            answer = validateResponseUrls(answer, context);
+            answer = validateResponseUrls(answer, context, guildId);
 
             return answer;
 
