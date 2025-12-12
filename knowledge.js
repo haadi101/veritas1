@@ -178,64 +178,6 @@ function sanitizeUserInput(input) {
     return sanitized;
 }
 
-// --- �️ ANTI-HALLUCINATION: Validate URLs in responses ---
-/**
- * Post-process LLM response to filter out hallucinated URLs
- * @param {string} response - The LLM's response
- * @param {string} context - The actual context/knowledge base content
- * @returns {string} - Response with hallucinated URLs replaced
- */
-function validateResponseUrls(response, context) {
-    // Extract all URLs from the response
-    const urlsInResponse = response.match(/https?:\/\/[^\s\)\]\>\"\']+/gi) || [];
-    if (urlsInResponse.length === 0) return response;
-
-    // Extract all URLs from the context (these are the REAL URLs)
-    const urlsInContext = context.match(/https?:\/\/[^\s\)\]\>\"\']+/gi) || [];
-    const contextDomains = urlsInContext.map(url => {
-        try {
-            return new URL(url).hostname.toLowerCase();
-        } catch {
-            return url.split('/')[2]?.toLowerCase() || '';
-        }
-    });
-
-    let validatedResponse = response;
-    let hallucinationsFound = 0;
-
-    for (const url of urlsInResponse) {
-        let urlDomain;
-        try {
-            urlDomain = new URL(url).hostname.toLowerCase();
-        } catch {
-            urlDomain = url.split('/')[2]?.toLowerCase() || '';
-        }
-
-        // Check if this domain exists in the context
-        const isRealUrl = contextDomains.some(domain =>
-            domain === urlDomain ||
-            domain.includes(urlDomain) ||
-            urlDomain.includes(domain)
-        );
-
-        if (!isRealUrl) {
-            console.log(`🚫 HALLUCINATION DETECTED: ${url} (domain: ${urlDomain}) not in context`);
-            hallucinationsFound++;
-            // Replace the hallucinated URL with a disclaimer
-            validatedResponse = validatedResponse.replace(
-                url,
-                "[URL not available in knowledge base]"
-            );
-        }
-    }
-
-    if (hallucinationsFound > 0) {
-        console.log(`🛡️ URL VALIDATOR: Blocked ${hallucinationsFound} hallucinated URL(s)`);
-    }
-
-    return validatedResponse;
-}
-
 // --- �🔍 FACT EXTRACTION & SEARCH (Hybrid Search for Exact Matches) ---
 /**
  * Extract facts using GPT - the ULTIMATE bulletproof approach
