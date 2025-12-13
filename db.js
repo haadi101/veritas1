@@ -240,6 +240,58 @@ export async function resetDigest(guildId) {
     db.prepare('DELETE FROM queries WHERE guild_id = ? AND period = ?').run(guildId, period);
 }
 
+// --- Dashboard Queries ---
+
+export async function getOpenTickets(guildId) {
+    // Get all open tickets (not closed) for a guild
+    const tickets = db.prepare(`
+        SELECT t.*, 
+               (SELECT content FROM messages WHERE channel_id = t.channel_id ORDER BY timestamp DESC LIMIT 1) as last_message,
+               (SELECT username FROM messages WHERE channel_id = t.channel_id ORDER BY timestamp DESC LIMIT 1) as last_user,
+               (SELECT COUNT(*) FROM messages WHERE channel_id = t.channel_id) as message_count
+        FROM tickets t
+        WHERE t.guild_id = ? AND t.closed_at IS NULL
+        ORDER BY t.created_at DESC
+    `).all(guildId);
+
+    return tickets.map(t => ({
+        channelId: t.channel_id,
+        userId: t.user_id,
+        createdAt: t.created_at,
+        isLocked: !!t.locked,
+        lastMessage: t.last_message ? t.last_message.slice(0, 100) : null,
+        lastUser: t.last_user,
+        messageCount: t.message_count,
+        // Calculate age
+        ageMs: Date.now() - new Date(t.created_at).getTime()
+    }));
+}
+
+export async function getEscalatedTickets(guildId) {
+    // Get all open tickets that are LOCKED (human requested = locked state)
+    const tickets = db.prepare(`
+        SELECT t.*, 
+               (SELECT content FROM messages WHERE channel_id = t.channel_id ORDER BY timestamp DESC LIMIT 1) as last_message,
+               (SELECT username FROM messages WHERE channel_id = t.channel_id ORDER BY timestamp DESC LIMIT 1) as last_user,
+               (SELECT COUNT(*) FROM messages WHERE channel_id = t.channel_id) as message_count
+        FROM tickets t
+        WHERE t.guild_id = ? AND t.closed_at IS NULL AND t.locked = 1
+        ORDER BY t.created_at ASC
+    `).all(guildId);
+
+    return tickets.map(t => ({
+        channelId: t.channel_id,
+        userId: t.user_id,
+        createdAt: t.created_at,
+        isLocked: true,
+        lastMessage: t.last_message ? t.last_message.slice(0, 100) : null,
+        lastUser: t.last_user,
+        messageCount: t.message_count,
+        // Calculate age (oldest first for escalated)
+        ageMs: Date.now() - new Date(t.created_at).getTime()
+    }));
+}
+
 export async function getUserStats(guildId, userId) {
     const userTickets = db.prepare('SELECT * FROM tickets WHERE guild_id = ? AND user_id = ?').all(guildId, userId);
     const openTickets = userTickets.filter(t => !t.closed_at).length;

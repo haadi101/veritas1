@@ -255,6 +255,8 @@ const commands = [
   new SlashCommandBuilder().setName("clear-commands").setDescription("Clear duplicate slash commands (Owner Only)")
     .addStringOption(o => o.setName("server_id").setDescription("Target Server ID to clear commands").setRequired(false))
     .addBooleanOption(o => o.setName("global").setDescription("Clear global commands too").setRequired(false)),
+  new SlashCommandBuilder().setName("open-tickets").setDescription("View all open tickets (Mod/Admin)"),
+  new SlashCommandBuilder().setName("escalated").setDescription("View escalated tickets needing human help (Mod/Admin)"),
 ];
 
 async function refreshCommands(token, clientId, isMaster = false, guildId = null) {
@@ -1305,6 +1307,131 @@ async function startBot(token, clientId, isMaster = false) {
 
         if (commandName === "ping") {
           await interaction.reply(`Pong! Latency is ${Date.now() - interaction.createdTimestamp}ms.`);
+        }
+
+        if (commandName === "open-tickets") {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+          }
+
+          await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+          const tickets = await db.getOpenTickets(interaction.guildId);
+
+          if (tickets.length === 0) {
+            return interaction.editReply({ content: "✅ **No open tickets!** All caught up." });
+          }
+
+          // Format age nicely
+          const formatAge = (ms) => {
+            const mins = Math.floor(ms / 60000);
+            const hours = Math.floor(mins / 60);
+            const days = Math.floor(hours / 24);
+            if (days > 0) return `${days}d ${hours % 24}h`;
+            if (hours > 0) return `${hours}h ${mins % 60}m`;
+            return `${mins}m`;
+          };
+
+          // Build ticket list
+          let description = "";
+          let count = 0;
+          for (const t of tickets.slice(0, 15)) { // Limit to 15 to avoid embed limits
+            count++;
+            const age = formatAge(t.ageMs);
+            const status = t.isLocked ? "🔴 ESCALATED" : "🟢 AI Active";
+            const ageWarning = t.ageMs > 24 * 60 * 60 * 1000 ? "⚠️" : ""; // Warning if > 24h
+
+            description += `**${count}.** <#${t.channelId}> ${ageWarning}\n`;
+            description += `   ├ Status: ${status}\n`;
+            description += `   ├ Age: ${age} • Messages: ${t.messageCount}\n`;
+            if (t.lastMessage) {
+              description += `   └ Last: "${t.lastMessage.slice(0, 50)}..."\n`;
+            }
+            description += "\n";
+          }
+
+          const escalatedCount = tickets.filter(t => t.isLocked).length;
+          const activeCount = tickets.length - escalatedCount;
+
+          const embed = new EmbedBuilder()
+            .setTitle("🎫 Open Tickets Dashboard")
+            .setDescription(description.slice(0, 4000))
+            .setColor(escalatedCount > 0 ? 0xFF6B6B : 0x5865F2)
+            .addFields(
+              { name: "📊 Summary", value: `**${tickets.length}** total • **${activeCount}** AI active • **${escalatedCount}** escalated`, inline: false }
+            )
+            .setFooter({ text: tickets.length > 15 ? `Showing 15 of ${tickets.length} tickets` : `${tickets.length} tickets` })
+            .setTimestamp();
+
+          await interaction.editReply({ embeds: [embed] });
+        }
+
+        if (commandName === "escalated") {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+          }
+
+          await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+          const tickets = await db.getEscalatedTickets(interaction.guildId);
+
+          if (tickets.length === 0) {
+            const embed = new EmbedBuilder()
+              .setTitle("✅ No Escalated Tickets")
+              .setDescription("All tickets are being handled by AI. No human assistance requested.")
+              .setColor(0x00FF00)
+              .setTimestamp();
+            return interaction.editReply({ embeds: [embed] });
+          }
+
+          // Format age nicely
+          const formatAge = (ms) => {
+            const mins = Math.floor(ms / 60000);
+            const hours = Math.floor(mins / 60);
+            const days = Math.floor(hours / 24);
+            if (days > 0) return `${days}d ${hours % 24}h`;
+            if (hours > 0) return `${hours}h ${mins % 60}m`;
+            return `${mins}m`;
+          };
+
+          // Build urgent ticket list (oldest first)
+          let description = "**🚨 These tickets need human attention:**\n\n";
+          let count = 0;
+          for (const t of tickets.slice(0, 10)) {
+            count++;
+            const age = formatAge(t.ageMs);
+            const urgency = t.ageMs > 60 * 60 * 1000 ? "🔥" : "⏰"; // Fire if > 1 hour
+
+            description += `${urgency} **#${count}** <#${t.channelId}>\n`;
+            description += `   ├ Waiting: **${age}**\n`;
+            description += `   ├ User: <@${t.userId}>\n`;
+            if (t.lastMessage) {
+              description += `   └ Last: "${t.lastMessage.slice(0, 60)}..."\n`;
+            }
+            description += "\n";
+          }
+
+          const embed = new EmbedBuilder()
+            .setTitle("🚨 Escalated Tickets Queue")
+            .setDescription(description.slice(0, 4000))
+            .setColor(0xFF0000)
+            .addFields(
+              { name: "⏳ Oldest Ticket", value: formatAge(tickets[0].ageMs), inline: true },
+              { name: "📊 Total Waiting", value: `${tickets.length}`, inline: true },
+              { name: "💡 Tip", value: "Click the channel link to jump directly to the ticket", inline: false }
+            )
+            .setFooter({ text: "Sorted by age (oldest first)" })
+            .setTimestamp();
+
+          await interaction.editReply({ embeds: [embed] });
         }
 
         if (commandName === "check-usage") {
