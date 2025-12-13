@@ -592,6 +592,30 @@ function validateResponseUrls(response, context, guildId = null) {
         console.log(`🛡️ ANTI-HALLUCINATION: Blocked ${hallucinatedCount} fabricated URL(s)`);
     }
 
+    // 🛡️ ADDITIONAL CHECK: Catch bare domain names like "ostium.com" without https://
+    // LLM might try to bypass by not including the protocol
+    const bareDomainPattern = /\b([a-zA-Z0-9-]+\.(com|io|org|net|co|app|xyz|dev|gg))\b/gi;
+    const bareDomains = validatedResponse.match(bareDomainPattern) || [];
+
+    for (const domain of bareDomains) {
+        const domainLower = domain.toLowerCase();
+        // Check if this bare domain exists in our known domains
+        const isValidDomain = [...knownDomains].some(kd =>
+            kd === domainLower ||
+            kd.endsWith('.' + domainLower) ||
+            domainLower.endsWith('.' + kd.split('.').slice(-2).join('.'))
+        );
+
+        if (!isValidDomain) {
+            console.log(`🛡️ BARE DOMAIN BLOCKED: ${domain} not in known domains`);
+            validatedResponse = validatedResponse.replace(
+                new RegExp('\\b' + domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'gi'),
+                '[domain not in knowledge base]'
+            );
+            hallucinatedCount++;
+        }
+    }
+
     return validatedResponse;
 }
 
