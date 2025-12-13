@@ -14,7 +14,7 @@ import { PROJECT_CONFIG } from "./config.js";
 import fs from "fs";
 import path from "path";
 
-// --- 🧠 LRU VECTOR STORE CACHE ---
+// --- [AI] LRU VECTOR STORE CACHE ---
 // Limits memory by evicting least recently used stores
 const MAX_CACHED_STORES = 20; // Max stores in memory at once
 export const vectorStores = new Map(); // Map<GuildID, VectorStore>
@@ -43,13 +43,13 @@ function evictOldStores() {
         const [guildId] = sorted[i];
         vectorStores.delete(guildId);
         storeAccessTimes.delete(guildId);
-        console.log(`🧹 LRU: Evicted vector store for Guild ${guildId} (memory optimization)`);
+        console.log(`[CLEAN] LRU: Evicted vector store for Guild ${guildId} (memory optimization)`);
     }
 }
 
 let model;
 
-// --- ⏱️ PER-USER RATE LIMITING ---
+// --- [TIME]️ PER-USER RATE LIMITING ---
 const RATE_LIMIT_QUERIES = 10;      // Max queries per user
 const RATE_LIMIT_WINDOW_MS = 60000; // Per 1 minute window
 const userQueryTimes = new Map();   // Map<UserId, Array<timestamp>>
@@ -192,7 +192,7 @@ Output ONLY valid JSON.`;
     };
 }
 
-// --- 🛡️ PROMPT INJECTION GUARD ---
+// --- [SHIELD]️ PROMPT INJECTION GUARD ---
 /**
  * Sanitizes user input to prevent prompt injection attacks
  * Detects and filters common injection patterns
@@ -230,25 +230,25 @@ function sanitizeUserInput(input) {
     }
 
     if (injectionDetected) {
-        console.log(`🛡️ INJECTION GUARD: Detected and filtered potential prompt injection`);
+        console.log(`[SHIELD]️ INJECTION GUARD: Detected and filtered potential prompt injection`);
     }
 
     // Limit input length to prevent token stuffing
     if (sanitized.length > 2000) {
         sanitized = sanitized.substring(0, 2000) + '... [TRUNCATED]';
-        console.log(`🛡️ INJECTION GUARD: Input truncated from ${input.length} to 2000 chars`);
+        console.log(`[SHIELD]️ INJECTION GUARD: Input truncated from ${input.length} to 2000 chars`);
     }
 
     return sanitized;
 }
 
-// --- �🔍 FACT EXTRACTION & SEARCH (Hybrid Search for Exact Matches) ---
+// --- �[SEARCH] FACT EXTRACTION & SEARCH (Hybrid Search for Exact Matches) ---
 /**
  * Extract facts using GPT - the ULTIMATE bulletproof approach
  * GPT reads the document and extracts ALL key facts comprehensively
  */
 export async function extractFactsWithGPT(text) {
-    console.log("🧠 Extracting facts with GPT...");
+    console.log("[AI] Extracting facts with GPT...");
 
     // Take first 12000 chars for fact extraction (fits in context window)
     const sample = text.substring(0, 12000);
@@ -300,7 +300,7 @@ Output ONLY valid JSON with real facts from the document, no explanations.`;
         if (jsonMatch) {
             const facts = JSON.parse(jsonMatch[0]);
 
-            // 🔒 ANTI-HALLUCINATION: Get actual URLs from document using regex
+            // [LOCK] ANTI-HALLUCINATION: Get actual URLs from document using regex
             const actualUrls = (text.match(/https?:\/\/[^\s\)\]\>\"\']+/gi) || []).map(u => u.toLowerCase());
 
             // Validate: remove any placeholder/example values that slipped through
@@ -308,7 +308,7 @@ Output ONLY valid JSON with real facts from the document, no explanations.`;
                 delete facts.website;
             }
 
-            // 🔒 Validate website: must actually exist in document
+            // [LOCK] Validate website: must actually exist in document
             if (facts.website) {
                 const websiteLower = facts.website.toLowerCase();
                 const websiteExists = actualUrls.some(u => u.includes(websiteLower.split("/")[2]) || websiteLower.includes(u.split("/")[2]));
@@ -318,7 +318,7 @@ Output ONLY valid JSON with real facts from the document, no explanations.`;
                 }
             }
 
-            // 🔒 Validate urls array: filter out hallucinated URLs
+            // [LOCK] Validate urls array: filter out hallucinated URLs
             if (facts.urls && Array.isArray(facts.urls)) {
                 facts.urls = facts.urls.filter(url => {
                     const urlDomain = url.toLowerCase().split("/")[2];
@@ -326,7 +326,7 @@ Output ONLY valid JSON with real facts from the document, no explanations.`;
                 });
             }
 
-            // 🔒 If website was hallucinated, try to find a real one from actual URLs
+            // [LOCK] If website was hallucinated, try to find a real one from actual URLs
             if (!facts.website && actualUrls.length > 0) {
                 // Look for a "main" website (not API, not docs, not social media)
                 const mainSite = actualUrls.find(u =>
@@ -340,7 +340,7 @@ Output ONLY valid JSON with real facts from the document, no explanations.`;
                 );
                 if (mainSite) {
                     facts.website = mainSite;
-                    console.log(`📍 Using regex-detected website: ${mainSite}`);
+                    console.log(`[LOC] Using regex-detected website: ${mainSite}`);
                 }
             }
 
@@ -376,7 +376,7 @@ export function extractFactsRegex(text) {
     const contractMatches = text.match(/0x[a-fA-F0-9]{40,64}/g) || [];
     facts.contracts = [...new Set(contractMatches)];
 
-    console.log(`📋 Regex extracted ${facts.urls.length} URLs, ${facts.contracts.length} contracts`);
+    console.log(`[LIST] Regex extracted ${facts.urls.length} URLs, ${facts.contracts.length} contracts`);
     return facts;
 }
 
@@ -387,7 +387,7 @@ export function extractFactsRegex(text) {
 export function searchFacts(guildId, query) {
     const factsPath = `./data/knowledge_bases/${guildId}/facts.json`;
     if (!fs.existsSync(factsPath)) {
-        console.log("🔍 FACT SEARCH: No facts.json file found");
+        console.log("[SEARCH] FACT SEARCH: No facts.json file found");
         return null;
     }
 
@@ -395,37 +395,37 @@ export function searchFacts(guildId, query) {
         const facts = JSON.parse(fs.readFileSync(factsPath, 'utf-8'));
         const lowerQ = query.toLowerCase();
 
-        // 🔍 DEBUG: Show what we have
-        console.log(`🔍 FACT SEARCH: Loaded facts with keys: ${Object.keys(facts).join(", ")}`);
+        // [SEARCH] DEBUG: Show what we have
+        console.log(`[SEARCH] FACT SEARCH: Loaded facts with keys: ${Object.keys(facts).join(", ")}`);
         if (facts.urls) console.log(`   URLs found: ${facts.urls.length}`);
         if (facts.quick_facts) console.log(`   Quick facts: ${Object.keys(facts.quick_facts).join(", ").substring(0, 100)}`);
 
-        // 🎯 FIRST: Check quick_facts Q&A pairs (GPT-generated)
+        // [TARGET] FIRST: Check quick_facts Q&A pairs (GPT-generated)
         if (facts.quick_facts) {
             for (const [question, answer] of Object.entries(facts.quick_facts)) {
                 const qLower = question.toLowerCase();
                 // More aggressive matching - check if key terms overlap
                 if (lowerQ.includes("website") && (qLower.includes("website") || qLower.includes("url") || qLower.includes("official"))) {
-                    console.log(`🎯 MATCH: quick_facts["${question}"] = "${answer}"`);
-                    console.log(`🔥 CODE VERSION: 2024-12-13-v2 - URL VALIDATION ACTIVE 🔥`);
+                    console.log(`[TARGET] MATCH: quick_facts["${question}"] = "${answer}"`);
+                    console.log(`[!] CODE VERSION: 2024-12-13-v2 - URL VALIDATION ACTIVE [!]`);
 
-                    // 🛡️ VALIDATE: Check if this URL actually exists in the knowledge base
+                    // [SHIELD]️ VALIDATE: Check if this URL actually exists in the knowledge base
                     const urlMatch = answer.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/i);
-                    console.log(`🔍 DEBUG: urlMatch = ${JSON.stringify(urlMatch)}`);
+                    console.log(`[SEARCH] DEBUG: urlMatch = ${JSON.stringify(urlMatch)}`);
 
                     if (urlMatch) {
                         const docPath = `./data/knowledge_bases/${guildId}/source.txt`;
-                        console.log(`🔍 DEBUG: docPath = ${docPath}`);
-                        console.log(`🔍 DEBUG: File exists = ${fs.existsSync(docPath)}`);
+                        console.log(`[SEARCH] DEBUG: docPath = ${docPath}`);
+                        console.log(`[SEARCH] DEBUG: File exists = ${fs.existsSync(docPath)}`);
 
                         if (fs.existsSync(docPath)) {
                             const fullDoc = fs.readFileSync(docPath, 'utf-8');
                             const urlDomain = urlMatch[0].toLowerCase().split('/')[2];
-                            console.log(`🔍 DEBUG: URL domain = ${urlDomain}`);
-                            console.log(`🔍 DEBUG: Domain in doc = ${fullDoc.toLowerCase().includes(urlDomain)}`);
+                            console.log(`[SEARCH] DEBUG: URL domain = ${urlDomain}`);
+                            console.log(`[SEARCH] DEBUG: Domain in doc = ${fullDoc.toLowerCase().includes(urlDomain)}`);
 
                             if (!fullDoc.toLowerCase().includes(urlDomain)) {
-                                console.log(`🛡️ FACT BLOCKED: ${urlMatch[0]} domain "${urlDomain}" not in knowledge.txt`);
+                                console.log(`[SHIELD]️ FACT BLOCKED: ${urlMatch[0]} domain "${urlDomain}" not in knowledge.txt`);
                                 return null; // Let the query go through normal RAG instead
                             } else {
                                 console.log(`✅ URL VALID: Domain "${urlDomain}" found in knowledge.txt`);
@@ -471,7 +471,7 @@ export function searchFacts(guildId, query) {
         if (isOfficialWebsiteQuery && !isSpecificLinkQuery) {
             // Check urls array first (most common extraction)
             if (facts.urls && facts.urls.length > 0) {
-                // 🛡️ VALIDATE: Only return URLs that actually exist in source.txt
+                // [SHIELD]️ VALIDATE: Only return URLs that actually exist in source.txt
                 const docPath = `./data/knowledge_bases/${guildId}/source.txt`;
                 let validUrls = facts.urls;
 
@@ -481,7 +481,7 @@ export function searchFacts(guildId, query) {
                         const urlDomain = url.toLowerCase().split('/')[2];
                         return fullDoc.includes(urlDomain);
                     });
-                    console.log(`🛡️ FACT VALIDATION: ${validUrls.length}/${facts.urls.length} URLs passed validation`);
+                    console.log(`[SHIELD]️ FACT VALIDATION: ${validUrls.length}/${facts.urls.length} URLs passed validation`);
                 }
 
                 if (validUrls.length > 0) {
@@ -492,26 +492,26 @@ export function searchFacts(guildId, query) {
                         !u.includes('metadata')
                     ) || validUrls[0];
 
-                    console.log(`🎯 MATCH: Found validated URL: ${bestUrl}`);
+                    console.log(`[TARGET] MATCH: Found validated URL: ${bestUrl}`);
                     return `The official website is: ${bestUrl}`;
                 } else {
-                    console.log(`🛡️ No valid URLs found after validation`);
+                    console.log(`[SHIELD]️ No valid URLs found after validation`);
                     return null; // Let the query go through normal RAG
                 }
             }
             // Fallback to website field
             if (facts.website) {
-                // 🛡️ VALIDATE website field too
+                // [SHIELD]️ VALIDATE website field too
                 const docPath = `./data/knowledge_bases/${guildId}/source.txt`;
                 if (fs.existsSync(docPath)) {
                     const fullDoc = fs.readFileSync(docPath, 'utf-8').toLowerCase();
                     const urlDomain = facts.website.toLowerCase().split('/')[2];
                     if (!fullDoc.includes(urlDomain)) {
-                        console.log(`🛡️ FACT BLOCKED: website field "${facts.website}" not in knowledge.txt`);
+                        console.log(`[SHIELD]️ FACT BLOCKED: website field "${facts.website}" not in knowledge.txt`);
                         return null;
                     }
                 }
-                console.log(`🎯 MATCH: Found website field: ${facts.website}`);
+                console.log(`[TARGET] MATCH: Found website field: ${facts.website}`);
                 return `The official website is: ${facts.website}`;
             }
         }
@@ -554,7 +554,7 @@ export function searchFacts(guildId, query) {
             }
         }
 
-        console.log("🔍 FACT SEARCH: No matching fact found for query");
+        console.log("[SEARCH] FACT SEARCH: No matching fact found for query");
         return null;
     } catch (e) {
         console.error("⚠️ Error searching facts:", e.message);
@@ -562,7 +562,7 @@ export function searchFacts(guildId, query) {
     }
 }
 
-// --- 🛡️ ANTI-HALLUCINATION: URL VALIDATOR ---
+// --- [SHIELD]️ ANTI-HALLUCINATION: URL VALIDATOR ---
 /**
  * Validates URLs in the response against the FULL knowledge base document
  * Removes any hallucinated URLs that don't exist in the knowledge base
@@ -571,19 +571,19 @@ export function searchFacts(guildId, query) {
  * @param {string} guildId - The guild ID to load full document
  */
 function validateResponseUrls(response, context, guildId = null) {
-    console.log(`\n🛡️ ============ URL VALIDATION START ============`);
-    console.log(`🛡️ GuildID: ${guildId}`);
-    console.log(`🛡️ Response length: ${response?.length || 0}`);
-    console.log(`🛡️ Response preview: ${response?.substring(0, 100) || 'N/A'}...`);
+    console.log(`\n[SHIELD]️ ============ URL VALIDATION START ============`);
+    console.log(`[SHIELD]️ GuildID: ${guildId}`);
+    console.log(`[SHIELD]️ Response length: ${response?.length || 0}`);
+    console.log(`[SHIELD]️ Response preview: ${response?.substring(0, 100) || 'N/A'}...`);
 
     if (!response) {
-        console.log(`🛡️ No response to validate - exiting`);
+        console.log(`[SHIELD]️ No response to validate - exiting`);
         return response;
     }
 
     // Extract all URLs from the response
     const responseUrls = response.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
-    console.log(`🛡️ Found ${responseUrls.length} URLs in response: ${responseUrls.join(', ')}`);
+    console.log(`[SHIELD]️ Found ${responseUrls.length} URLs in response: ${responseUrls.join(', ')}`);
     if (responseUrls.length === 0) return response;
 
     // Try to load ALL URLs from the full document (most reliable)
@@ -595,7 +595,7 @@ function validateResponseUrls(response, context, guildId = null) {
             if (fs.existsSync(docPath)) {
                 const fullDoc = fs.readFileSync(docPath, 'utf-8');
                 allKnownUrls = fullDoc.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
-                console.log(`📋 URL VALIDATOR: Loaded ${allKnownUrls.length} URLs from full document`);
+                console.log(`[LIST] URL VALIDATOR: Loaded ${allKnownUrls.length} URLs from full document`);
             }
         } catch (e) {
             console.log(`⚠️ Could not load full document for URL validation`);
@@ -628,7 +628,7 @@ function validateResponseUrls(response, context, guildId = null) {
             if (domain) knownDomains.add(domain);
         } catch { }
     }
-    console.log(`📋 Known domains: ${[...knownDomains].slice(0, 5).join(', ')}${knownDomains.size > 5 ? '...' : ''}`);
+    console.log(`[LIST] Known domains: ${[...knownDomains].slice(0, 5).join(', ')}${knownDomains.size > 5 ? '...' : ''}`);
 
     let validatedResponse = response;
     let hallucinatedCount = 0;
@@ -640,10 +640,10 @@ function validateResponseUrls(response, context, guildId = null) {
         // No substring matching - "docs.ostium.com" != "metadata-backend.ostium.io"
         const isValid = knownDomains.has(urlDomain);
 
-        console.log(`🔍 Checking URL: ${url} | Domain: ${urlDomain} | Valid: ${isValid}`);
+        console.log(`[SEARCH] Checking URL: ${url} | Domain: ${urlDomain} | Valid: ${isValid}`);
 
         if (!isValid) {
-            console.log(`🛡️ HALLUCINATION BLOCKED: ${url} (domain: ${urlDomain})`);
+            console.log(`[SHIELD]️ HALLUCINATION BLOCKED: ${url} (domain: ${urlDomain})`);
             validatedResponse = validatedResponse.replace(
                 new RegExp(url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
                 '[URL not available in knowledge base]'
@@ -653,10 +653,10 @@ function validateResponseUrls(response, context, guildId = null) {
     }
 
     if (hallucinatedCount > 0) {
-        console.log(`🛡️ ANTI-HALLUCINATION: Blocked ${hallucinatedCount} fabricated URL(s)`);
+        console.log(`[SHIELD]️ ANTI-HALLUCINATION: Blocked ${hallucinatedCount} fabricated URL(s)`);
     }
 
-    // 🛡️ ADDITIONAL CHECK: Catch bare domain names like "ostium.com" without https://
+    // [SHIELD]️ ADDITIONAL CHECK: Catch bare domain names like "ostium.com" without https://
     // LLM might try to bypass by not including the protocol
     const bareDomainPattern = /\b([a-zA-Z0-9-]+\.(com|io|org|net|co|app|xyz|dev|gg))\b/gi;
     const bareDomains = validatedResponse.match(bareDomainPattern) || [];
@@ -671,7 +671,7 @@ function validateResponseUrls(response, context, guildId = null) {
         );
 
         if (!isValidDomain) {
-            console.log(`🛡️ BARE DOMAIN BLOCKED: ${domain} not in known domains`);
+            console.log(`[SHIELD]️ BARE DOMAIN BLOCKED: ${domain} not in known domains`);
             validatedResponse = validatedResponse.replace(
                 new RegExp('\\b' + domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'gi'),
                 '[domain not in knowledge base]'
@@ -719,13 +719,13 @@ export async function initKnowledgeBase(guildId) {
     }
 }
 
-// --- 🧠 AUTO-CONFIG GENERATION ---
+// --- [AI] AUTO-CONFIG GENERATION ---
 /**
  * Analyzes uploaded document and auto-generates per-server AI config
  * Extracts: domain, intents, entities, slangMap
  */
 export async function generateAutoConfig(text, guildId) {
-    console.log(`🧠 Auto-generating config for Guild ${guildId}...`);
+    console.log(`[AI] Auto-generating config for Guild ${guildId}...`);
 
     // Take a sample of the document (first 15000 chars to stay within token limits)
     const sample = text.substring(0, 15000);
@@ -830,7 +830,7 @@ export function loadServerConfig(guildId) {
     if (fs.existsSync(configPath)) {
         try {
             const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-            console.log(`📂 Loaded per-server AI config for Guild ${guildId}`);
+            console.log(`[FOLDER] Loaded per-server AI config for Guild ${guildId}`);
             return config;
         } catch (e) {
             console.error(`⚠️ Failed to load per-server config:`, e.message);
@@ -839,7 +839,7 @@ export function loadServerConfig(guildId) {
     return null;
 }
 
-// --- 🧠 STEP 1: INTELLIGENT ROUTER ---
+// --- [AI] STEP 1: INTELLIGENT ROUTER ---
 export async function analyzeQuery(query, cfg) {
     try {
         const intents = cfg.ai?.intents || {};
@@ -893,7 +893,7 @@ ${slangExamples || "None defined"}
         const jsonMatch = content.match(/\{.*\}/s);
         if (jsonMatch) {
             const result = JSON.parse(jsonMatch[0]);
-            console.log(`🧠 ROUTER: Type=[${result.query_type || 'REASONING'}] Intent=[${result.intent}] Entities=[${result.entities?.join(", ") || "None"}]`);
+            console.log(`[AI] ROUTER: Type=[${result.query_type || 'REASONING'}] Intent=[${result.intent}] Entities=[${result.entities?.join(", ") || "None"}]`);
             return result;
         }
         return { query_type: "REASONING", intent: "TECHNICAL", entities: [], category: "General", synonyms: [] };
@@ -914,7 +914,7 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
             touchStore(guildId);
 
             // ---------------------------------------------------------
-            // 🛡️ PROMPT INJECTION GUARD
+            // [SHIELD]️ PROMPT INJECTION GUARD
             // ---------------------------------------------------------
             const sanitizedQuestion = sanitizeUserInput(question);
 
@@ -937,7 +937,7 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
                     },
                     projectName: serverConfig.projectName || cfg.projectName,
                 };
-                console.log(`🧠 Merged server config. Edge cases: ${serverConfig.edge_cases ? 'YES' : 'NO'}`);
+                console.log(`[AI] Merged server config. Edge cases: ${serverConfig.edge_cases ? 'YES' : 'NO'}`);
             }
 
             // ---------------------------------------------------------
@@ -949,14 +949,14 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
             // STEP 2: RETRIEVAL (Search Vector DB)
             // ---------------------------------------------------------
 
-            // 🎯 FACT SEARCH: For FACTUAL queries, try direct fact lookup first
+            // [TARGET] FACT SEARCH: For FACTUAL queries, try direct fact lookup first
             if (analysis.query_type === "FACTUAL") {
                 const factResult = searchFacts(guildId, sanitizedQuestion);
                 if (factResult) {
-                    console.log("🎯 FACT SEARCH: Found direct match in facts.json!");
+                    console.log("[TARGET] FACT SEARCH: Found direct match in facts.json!");
                     return factResult;
                 }
-                console.log("🎯 FACT SEARCH: No direct match, falling back to vector search");
+                console.log("[TARGET] FACT SEARCH: No direct match, falling back to vector search");
             }
 
             // Construct a rich search query with all terms
@@ -975,7 +975,7 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
                 `General ${category} Rules`
             ].filter(Boolean).join(" ");
 
-            // 🚀 FACTUAL BOOST: Add extra terms to help find simple facts
+            // [START] FACTUAL BOOST: Add extra terms to help find simple facts
             if (analysis.query_type === "FACTUAL") {
                 const lowerQ = sanitizedQuestion.toLowerCase();
                 if (lowerQ.includes("website") || lowerQ.includes("url") || lowerQ.includes("link")) {
@@ -989,12 +989,12 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
                 }
             }
 
-            console.log(`🔍 SEARCH: "${searchQuery.substring(0, 100)}..."`);
+            console.log(`[SEARCH] SEARCH: "${searchQuery.substring(0, 100)}..."`);
 
             // Retrieve more chunks for FACTUAL queries to increase hit rate
             const chunkCount = analysis.query_type === "FACTUAL" ? 25 : 15;
             const candidates = await vectorStore.similaritySearch(searchQuery, chunkCount);
-            console.log(`📚 Retrieved ${candidates.length} chunks (${analysis.query_type} mode)`);
+            console.log(`[DOCS] Retrieved ${candidates.length} chunks (${analysis.query_type} mode)`);
 
             // Log chunk sections for debugging
             if (candidates.length > 0) {
@@ -1013,17 +1013,17 @@ Content: ${r.pageContent}
             // STEP 3: REASONING (Generate Answer)
             // ---------------------------------------------------------
 
-            // 🛑 BYPASS CHECK: Don't use Fast Lane for greetings, meta-questions, or chitchat
+            // [STOP] BYPASS CHECK: Don't use Fast Lane for greetings, meta-questions, or chitchat
             const lowerQuestion = sanitizedQuestion.toLowerCase().trim();
             const isGreeting = /^(hi|hello|hey|yo|sup|greetings|good morning|good afternoon|good evening|howdy|hola|what'?s up)[\s!?.]*$/i.test(lowerQuestion);
             const isMetaQuestion = /^(who are you|what are you|what can you do|how do you work|tell me about yourself|introduce yourself|what is your name|what'?s your name)[\s!?.]*$/i.test(lowerQuestion);
 
-            // 🗣️ CHITCHAT DETECTION: Casual conversation that doesn't need KB search
+            // [TALK]️ CHITCHAT DETECTION: Casual conversation that doesn't need KB search
             const isChitchat = /^(how are you|how'?s it going|how do you do|how are you doing|are you okay|you good|what'?s good|how'?s your day|nice to meet you|thanks|thank you|goodbye|bye|see you|good night|gn|have a good day|have a nice day|take care|cheers|cool|okay|ok|great|awesome|nice|lol|haha|hehe)[\s!?.]*$/i.test(lowerQuestion);
 
             // 🎭 DIRECT RESPONSES for chitchat (no KB search needed)
             if (isChitchat) {
-                console.log("💬 CHITCHAT: Responding directly without KB search");
+                console.log("[MSG] CHITCHAT: Responding directly without KB search");
                 const projectName = cfg.projectName || "the platform";
 
                 // Friendly responses based on type
@@ -1043,9 +1043,9 @@ Content: ${r.pageContent}
                 return `Got it! Is there anything specific about ${projectName} I can help you with?`;
             }
 
-            // 🚀 FAST LANE: For simple factual queries (NOT greetings or meta-questions)
+            // [START] FAST LANE: For simple factual queries (NOT greetings or meta-questions)
             if (analysis.query_type === "FACTUAL" && !isGreeting && !isMetaQuestion) {
-                console.log("🚀 FAST LANE: Using direct extraction for factual query");
+                console.log("[START] FAST LANE: Using direct extraction for factual query");
 
                 const fastPrompt = `You are a helpful assistant. Answer the user's question directly using ONLY the information in the CONTEXT below.
 
@@ -1067,7 +1067,7 @@ Answer:`;
                 const fastResponse = await getModel("gpt-4o-mini").invoke([{ role: "user", content: fastPrompt }]);
                 let fastAnswer = fastResponse.content.trim();
 
-                // 🛡️ ANTI-HALLUCINATION: Validate any URLs in the response
+                // [SHIELD]️ ANTI-HALLUCINATION: Validate any URLs in the response
                 fastAnswer = validateResponseUrls(fastAnswer, context, guildId);
 
                 console.log("✅ Fast Lane response generated (URLs validated)");
@@ -1076,10 +1076,10 @@ Answer:`;
 
             // Log if bypassing Fast Lane
             if (isGreeting) console.log("👋 GREETING DETECTED: Using Reasoning Lane with system prompt");
-            if (isMetaQuestion) console.log("🤖 META QUESTION: Using Reasoning Lane with system prompt");
+            if (isMetaQuestion) console.log("[BOT] META QUESTION: Using Reasoning Lane with system prompt");
 
-            // 🧠 REASONING LANE: For complex queries, use full analysis
-            console.log("🧠 REASONING LANE: Using full analysis for complex query");
+            // [AI] REASONING LANE: For complex queries, use full analysis
+            console.log("[AI] REASONING LANE: Using full analysis for complex query");
             let systemPrompt = cfg.ai?.systemPrompt || PROJECT_CONFIG.ai.systemPrompt || "You are a helpful assistant.";
 
             // 1. Inject Variables
@@ -1136,7 +1136,7 @@ Answer:`;
             // Clean up "Final Answer:" prefix if present
             answer = answer.replace(/^Final Answer:\s*/i, "");
 
-            // 🛡️ ANTI-HALLUCINATION: Validate URLs in reasoning response too
+            // [SHIELD]️ ANTI-HALLUCINATION: Validate URLs in reasoning response too
             answer = validateResponseUrls(answer, context, guildId);
 
             return answer;

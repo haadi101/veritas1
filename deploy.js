@@ -104,7 +104,7 @@ async function getCachedRole(guild, roleId) {
 // Reset rate limit counter every hour
 setInterval(() => {
   if (rateLimitCount > 0) {
-    console.log(`📊 Rate Limit Stats (Last Hour):`);
+    console.log(`[STATS] Rate Limit Stats (Last Hour):`);
     console.log(`   - Total hits: ${rateLimitCount}`);
     console.log(`   - Warnings: ${rateLimitWarnings}`);
 
@@ -137,7 +137,7 @@ if (process.env.IS_SHARDED === 'true' && process.env.SHARD_CLIENTS) {
 
     // Replace global workspaces with filtered list
     workspaces = shardedWorkspaces;
-    console.log(`[Worker ${process.env.SHARD_ID}] 📂 Loaded ${Object.keys(workspaces).length} assigned workspaces.`);
+    console.log(`[Worker ${process.env.SHARD_ID}] [FOLDER] Loaded ${Object.keys(workspaces).length} assigned workspaces.`);
   } catch (err) {
     console.error(`[Worker ${process.env.SHARD_ID}] 🔴 Failed to parse SHARD_CLIENTS:`, err);
   }
@@ -240,7 +240,7 @@ function buildTicketPageEmbed(tickets, page) {
     .setDescription(description.slice(0, 4000))
     .setColor(escalatedCount > 0 ? 0xFF6B6B : 0x5865F2)
     .addFields(
-      { name: "📊 Summary", value: `**${tickets.length}** total • **${activeCount}** AI active • **${escalatedCount}** escalated`, inline: false }
+      { name: "[STATS] Summary", value: `**${tickets.length}** total • **${activeCount}** AI active • **${escalatedCount}** escalated`, inline: false }
     )
     .setFooter({ text: `Page ${currentPage + 1} of ${totalPages} • Showing ${start + 1}-${Math.min(end, tickets.length)} of ${tickets.length} tickets` })
     .setTimestamp();
@@ -256,7 +256,7 @@ function buildTicketPageEmbed(tickets, page) {
         .setDisabled(currentPage === 0),
       new ButtonBuilder()
         .setCustomId("tickets_page_refresh")
-        .setLabel("🔄 Refresh")
+        .setLabel("[REFRESH] Refresh")
         .setStyle(ButtonStyle.Primary),
       new ButtonBuilder()
         .setCustomId(`tickets_page_${currentPage + 1}`)
@@ -287,7 +287,7 @@ function buildRegistryEmbed(data, filter = 'all') {
   const sentimentIcon = (s) => {
     if (s === 'high_risk') return '🔴';
     if (s === 'positive') return '🟢';
-    return '⚪';
+    return '[O]';
   };
 
   const filterLabel = filter === 'open' ? 'Open' : filter === 'closed' ? 'Closed' : 'All';
@@ -299,13 +299,13 @@ function buildRegistryEmbed(data, filter = 'all') {
     const t = tickets[i];
     const num = start + i + 1;
     const sentiment = sentimentIcon(t.sentiment);
-    const status = t.closed_at ? '🔒 Closed' : (t.locked ? '🔴 Escalated' : '🟢 Open');
+    const status = t.closed_at ? '[LOCK] Closed' : (t.locked ? '🔴 Escalated' : '🟢 Open');
     const topic = t.topic_summary || 'No summary';
     const age = formatAge(t.created_at);
 
     description += `**#${num}** <#${t.channel_id}> | <@${t.user_id}> | ${sentiment}\n`;
-    description += `▫️ Topic: "${topic}"\n`;
-    description += `▫️ Status: ${status} • Created: ${age}\n\n`;
+    description += `-️ Topic: "${topic}"\n`;
+    description += `-️ Status: ${status} • Created: ${age}\n\n`;
   }
 
   if (tickets.length === 0) {
@@ -313,7 +313,7 @@ function buildRegistryEmbed(data, filter = 'all') {
   }
 
   const embed = new EmbedBuilder()
-    .setTitle("🗃️ Global Ticket Registry")
+    .setTitle("[ARCHIVE]️ Global Ticket Registry")
     .setDescription(description.slice(0, 4000))
     .setColor(0x5865F2)
     .setFooter({ text: `Page ${page + 1} of ${totalPages} • Displaying ${start + 1}-${Math.min(start + tickets.length, total)} of ${total} tickets • Filter: ${filterLabel}` })
@@ -336,7 +336,7 @@ function buildRegistryEmbed(data, filter = 'all') {
   const actionRow = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`registry_filter_${filter === 'all' ? 'open' : filter === 'open' ? 'closed' : 'all'}`)
-      .setLabel(`🔽 Filter: ${filterLabel}`)
+      .setLabel(`[v] Filter: ${filterLabel}`)
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId(`registry_export_${filter}`)
@@ -438,7 +438,7 @@ async function refreshCommands(token, clientId, isMaster = false, guildId = null
       commandsToRegister = commands.filter(cmd => !ownerCommands.includes(cmd.name));
     }
 
-    console.log(`🔄 Registering ${commandsToRegister.length} commands for ${clientId} (Master: ${isMaster}, Guild: ${guildId || "Global"})...`);
+    console.log(`[REFRESH] Registering ${commandsToRegister.length} commands for ${clientId} (Master: ${isMaster}, Guild: ${guildId || "Global"})...`);
 
     const route = guildId
       ? Routes.applicationGuildCommands(clientId, guildId)
@@ -456,7 +456,7 @@ async function startBot(token, clientId, isMaster = false) {
   if (!token) return;
 
   if (clients.has(token)) {
-    console.log(`🔄 Restarting bot for ${clientId}...`);
+    console.log(`[REFRESH] Restarting bot for ${clientId}...`);
     const oldBot = clients.get(token);
     oldBot.destroy();
     clients.delete(token);
@@ -484,7 +484,7 @@ async function startBot(token, clientId, isMaster = false) {
 
       if (rateLimitCount > 10) {
         rateLimitWarnings++;
-        console.warn(`🚨 WARNING: ${rateLimitCount} rate limits hit! Consider implementing additional optimizations.`);
+        console.warn(`[!] WARNING: ${rateLimitCount} rate limits hit! Consider implementing additional optimizations.`);
       }
     });
   });
@@ -496,7 +496,7 @@ async function startBot(token, clientId, isMaster = false) {
 
       const cfg = getConfig(guild.id);
 
-      // 🛡️ WHITELIST PROTECTION
+      // [SHIELD]️ WHITELIST PROTECTION
       // Master server always has full access
       const isMasterServer = guild.id === process.env.MASTER_GUILD_ID;
 
@@ -522,7 +522,7 @@ async function startBot(token, clientId, isMaster = false) {
       const used = getUsage(guild.id);
       if (used >= cfg.monthlyLimit) {
         if (isTicketChannel(msg.channel) || msg.channel.id === cfg.supportChannelId) {
-          await msg.channel.send("⛔ **Monthly Limit Reached.** Please contact the administrator.");
+          await msg.channel.send("[X] **Monthly Limit Reached.** Please contact the administrator.");
         }
         return;
       }
@@ -562,10 +562,10 @@ async function startBot(token, clientId, isMaster = false) {
 
         await msg.channel.sendTyping();
 
-        // ⏱️ Check per-user rate limit
+        // [TIME]️ Check per-user rate limit
         const rateCheck = checkRateLimit(msg.author.id);
         if (!rateCheck.allowed) {
-          await sendSmart(msg.channel, `⏱️ **Slow down!** You've reached the query limit (10/minute). Try again in ${rateCheck.resetIn} seconds.`);
+          await sendSmart(msg.channel, `[TIME]️ **Slow down!** You've reached the query limit (10/minute). Try again in ${rateCheck.resetIn} seconds.`);
           return;
         }
 
@@ -646,7 +646,7 @@ async function startBot(token, clientId, isMaster = false) {
         requestBody: { values: [values] }
       });
     } catch (err) {
-      console.error("❌ Google Sheets Error:", err.message);
+      console.error("[X] Google Sheets Error:", err.message);
     }
   }
 
@@ -655,7 +655,7 @@ async function startBot(token, clientId, isMaster = false) {
       if (!interaction.guildId) return;
       const cfg = getConfig(interaction.guildId);
 
-      // 🛡️ WHITELIST PROTECTION
+      // [SHIELD]️ WHITELIST PROTECTION
       // Master server always has full access
       const isMasterServer = interaction.guildId === process.env.MASTER_GUILD_ID;
 
@@ -665,7 +665,7 @@ async function startBot(token, clientId, isMaster = false) {
           // Allow owner-only commands (like /config-client) to work so you can add the server!
           const isOwnerCommand = ["config-client", "add-bot", "list-clients"].includes(interaction.commandName);
           if (!isOwnerCommand) {
-            return interaction.reply({ content: "⛔ This server is not authorized to use Veritas. Please contact support.", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] This server is not authorized to use Veritas. Please contact support.", flags: MessageFlags.Ephemeral });
           }
         }
       }
@@ -674,7 +674,7 @@ async function startBot(token, clientId, isMaster = false) {
         if (interaction.customId === "create_ticket_start") {
           const cooldownKey = `ticket_${interaction.user.id}`;
           if (cooldowns.has(cooldownKey) && Date.now() - cooldowns.get(cooldownKey) < 300000) {
-            return interaction.reply({ content: "⏳ Please wait 5 minutes.", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[WAIT] Please wait 5 minutes.", flags: MessageFlags.Ephemeral });
           }
           cooldowns.set(cooldownKey, Date.now());
 
@@ -719,13 +719,13 @@ async function startBot(token, clientId, isMaster = false) {
             // Save to file system
             const filePath = path.join(transcriptDir, filename);
             fs.writeFileSync(filePath, fullContent);
-            console.log(`📝 Transcript saved: ${filePath}`);
+            console.log(`[NOTE] Transcript saved: ${filePath}`);
 
             if (cfg.logChannelId) {
               const logChannel = interaction.guild.channels.cache.get(cfg.logChannelId);
               if (logChannel) {
                 try {
-                  await logChannel.send({ content: `📝 Transcript for **${interaction.channel.name}**`, files: [transcript] });
+                  await logChannel.send({ content: `[NOTE] Transcript for **${interaction.channel.name}**`, files: [transcript] });
                 } catch (err) {
                   console.error(`⚠️ Failed to send transcript to log channel (${cfg.logChannelId}):`, err.message);
                 }
@@ -756,7 +756,7 @@ async function startBot(token, clientId, isMaster = false) {
 
           // Tag moderators
           const modPing = cfg.modRoleId ? `<@&${cfg.modRoleId}>` : "@Moderators";
-          await interaction.channel.send(`🚨 **Human Support Requested**\n${modPing}, <@${interaction.user.id}> needs assistance. The AI has been paused.`);
+          await interaction.channel.send(`[!] **Human Support Requested**\n${modPing}, <@${interaction.user.id}> needs assistance. The AI has been paused.`);
 
           // Track escalation
           await db.incrementMetric(interaction.guildId, 'escalated', interaction.user.id);
@@ -782,7 +782,7 @@ async function startBot(token, clientId, isMaster = false) {
           const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
           if (!isAdmin && !isMod) {
-            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
           await interaction.deferUpdate();
@@ -816,7 +816,7 @@ async function startBot(token, clientId, isMaster = false) {
           const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
           if (!isAdmin && !isMod) {
-            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
           await interaction.deferUpdate();
@@ -838,7 +838,7 @@ async function startBot(token, clientId, isMaster = false) {
           const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
           if (!isAdmin && !isMod) {
-            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
           await interaction.deferUpdate();
@@ -856,7 +856,7 @@ async function startBot(token, clientId, isMaster = false) {
           const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
           if (!isAdmin && !isMod) {
-            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
           await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -895,7 +895,7 @@ async function startBot(token, clientId, isMaster = false) {
         // Fetch member using cache (reduces API calls)
         const fetchedMember = await getCachedMember(guild, member.id);
         if (!fetchedMember) {
-          return interaction.editReply('❌ Failed to fetch member data. Please try again.');
+          return interaction.editReply('[X] Failed to fetch member data. Please try again.');
         }
 
         // 🎫 CREATE PRIVATE THREAD (instead of channel)
@@ -916,7 +916,7 @@ async function startBot(token, clientId, isMaster = false) {
         }
 
         const row = new ActionRowBuilder().addComponents(
-          new ButtonBuilder().setCustomId("request_human").setLabel("Request Human").setStyle(ButtonStyle.Primary).setEmoji("👤"),
+          new ButtonBuilder().setCustomId("request_human").setLabel("Request Human").setStyle(ButtonStyle.Primary).setEmoji("[USER]"),
           new ButtonBuilder().setCustomId("close_ticket_prompt").setLabel("Close").setStyle(ButtonStyle.Danger)
         );
 
@@ -951,12 +951,12 @@ async function startBot(token, clientId, isMaster = false) {
         const { commandName } = interaction;
 
         if (["list-clients", "config-client", "add-bot", "remove-bot", "set-limit", "reset-usage", "check-client-usage", "suspend-client", "resume-client", "maintenance", "reload", "reset-knowledge", "clear-commands"].includes(commandName)) {
-          if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
+          if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "[X] **Owner Only**", flags: MessageFlags.Ephemeral });
 
           if (commandName === "list-clients") {
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-            let msg = "📊 **Active Bots & Servers**\n\n";
+            let msg = "[STATS] **Active Bots & Servers**\n\n";
 
             if (Object.keys(workspaces).length === 0) {
               msg += "_No client bots configured._";
@@ -986,7 +986,7 @@ async function startBot(token, clientId, isMaster = false) {
                 }
 
                 const statusEmoji = ws.suspended ? "🔴 SUSPENDED" : onlineStatus;
-                const hasToken = ws.token ? "✅" : "❌";
+                const hasToken = ws.token ? "✅" : "[X]";
 
                 msg += `**${botName}** ${statusEmoji}\n`;
                 msg += `├ Server: ${guildName} (\`${gid}\`)\n`;
@@ -1052,7 +1052,7 @@ async function startBot(token, clientId, isMaster = false) {
                   nicknameStatus = `\n⚠️ Nickname change failed (missing permissions)`;
                 }
               } else {
-                nicknameStatus = `\n📝 Nickname saved. Will apply when bot joins server.`;
+                nicknameStatus = `\n[NOTE] Nickname saved. Will apply when bot joins server.`;
               }
             }
             await interaction.reply({ content: `✅ Updated config for \`${targetId}\`.${nicknameStatus}`, flags: MessageFlags.Ephemeral });
@@ -1092,16 +1092,16 @@ async function startBot(token, clientId, isMaster = false) {
             if (result === true) {
               await interaction.editReply({
                 content: `✅ **Bot Added Successfully!**\n\n` +
-                  `🏠 **Server ID:** \`${guildId}\`\n` +
-                  `🤖 **Client ID:** \`${clientId}\`\n\n` +
-                  `🔗 **Invite Link** (copy and send to client):\n\`\`\`\n${inviteLink}\n\`\`\`\n` +
-                  `📋 [Click to Invite Bot](${inviteLink})`
+                  `[HOME] **Server ID:** \`${guildId}\`\n` +
+                  `[BOT] **Client ID:** \`${clientId}\`\n\n` +
+                  `[LINK] **Invite Link** (copy and send to client):\n\`\`\`\n${inviteLink}\n\`\`\`\n` +
+                  `[LIST] [Click to Invite Bot](${inviteLink})`
               });
             } else {
               await interaction.editReply({
                 content: `⚠️ **Added to config, but FAILED TO START**\n\n` +
                   `Error: ${result}\n\n` +
-                  `🔗 **Invite Link** (use once issue is fixed):\n\`\`\`\n${inviteLink}\n\`\`\``
+                  `[LINK] **Invite Link** (use once issue is fixed):\n\`\`\`\n${inviteLink}\n\`\`\``
               });
             }
           }
@@ -1110,7 +1110,7 @@ async function startBot(token, clientId, isMaster = false) {
             const guildId = interaction.options.getString("server_id", true);
 
             if (!workspaces[guildId]) {
-              return interaction.reply({ content: `⛔ No bot found for server ID: ${guildId}`, flags: MessageFlags.Ephemeral });
+              return interaction.reply({ content: `[X] No bot found for server ID: ${guildId}`, flags: MessageFlags.Ephemeral });
             }
 
             const ws = workspaces[guildId];
@@ -1121,7 +1121,7 @@ async function startBot(token, clientId, isMaster = false) {
               const botToStop = clients.get(token);
               await botToStop.destroy();
               clients.delete(token);
-              console.log(`🛑 Stopped bot for server ${guildId}`);
+              console.log(`[STOP] Stopped bot for server ${guildId}`);
             }
 
             // Remove from config
@@ -1135,7 +1135,7 @@ async function startBot(token, clientId, isMaster = false) {
             const guildId = interaction.options.getString("server_id", true);
 
             if (!workspaces[guildId]) {
-              return interaction.reply({ content: `⛔ No client found for server ID: ${guildId}`, flags: MessageFlags.Ephemeral });
+              return interaction.reply({ content: `[X] No client found for server ID: ${guildId}`, flags: MessageFlags.Ephemeral });
             }
 
             // Reset usage for the current month
@@ -1150,7 +1150,7 @@ async function startBot(token, clientId, isMaster = false) {
             const guildId = interaction.options.getString("server_id", true);
 
             if (!workspaces[guildId]) {
-              return interaction.reply({ content: `⛔ No client found for server ID: ${guildId}`, flags: MessageFlags.Ephemeral });
+              return interaction.reply({ content: `[X] No client found for server ID: ${guildId}`, flags: MessageFlags.Ephemeral });
             }
 
             const ws = workspaces[guildId];
@@ -1160,7 +1160,7 @@ async function startBot(token, clientId, isMaster = false) {
             const status = ws.suspended ? "🔴 SUSPENDED" : "🟢 Active";
 
             const embed = new EmbedBuilder()
-              .setTitle(`📊 Client Usage Report`)
+              .setTitle(`[STATS] Client Usage Report`)
               .setDescription(`Server ID: \`${guildId}\``)
               .setColor(ws.suspended ? 0xFF0000 : 0x00FF00)
               .addFields(
@@ -1179,7 +1179,7 @@ async function startBot(token, clientId, isMaster = false) {
             const reason = interaction.options.getString("reason") || "Payment overdue";
 
             if (!workspaces[guildId]) {
-              return interaction.reply({ content: `⛔ No client found for server ID: ${guildId}`, flags: MessageFlags.Ephemeral });
+              return interaction.reply({ content: `[X] No client found for server ID: ${guildId}`, flags: MessageFlags.Ephemeral });
             }
 
             workspaces[guildId].suspended = true;
@@ -1194,7 +1194,7 @@ async function startBot(token, clientId, isMaster = false) {
             const guildId = interaction.options.getString("server_id", true);
 
             if (!workspaces[guildId]) {
-              return interaction.reply({ content: `⛔ No client found for server ID: ${guildId}`, flags: MessageFlags.Ephemeral });
+              return interaction.reply({ content: `[X] No client found for server ID: ${guildId}`, flags: MessageFlags.Ephemeral });
             }
 
             workspaces[guildId].suspended = false;
@@ -1213,7 +1213,7 @@ async function startBot(token, clientId, isMaster = false) {
             if (msg) maintenanceMessage = msg;
 
             const status = enabled ? "🔴 ENABLED" : "🟢 DISABLED";
-            await interaction.reply({ content: `🛠️ **Maintenance Mode ${status}**\n\nMessage: "${maintenanceMessage}"`, flags: MessageFlags.Ephemeral });
+            await interaction.reply({ content: `[TOOL]️ **Maintenance Mode ${status}**\n\nMessage: "${maintenanceMessage}"`, flags: MessageFlags.Ephemeral });
           }
 
           if (commandName === "reload") {
@@ -1238,7 +1238,7 @@ async function startBot(token, clientId, isMaster = false) {
 
               await interaction.reply({ content: "✅ **Configuration Reloaded!**\n\n- `workspaces.json`\n- `rules.json`\n- `config.json`", flags: MessageFlags.Ephemeral });
             } catch (error) {
-              await interaction.reply({ content: `❌ **Reload Failed:** ${error.message}`, flags: MessageFlags.Ephemeral });
+              await interaction.reply({ content: `[X] **Reload Failed:** ${error.message}`, flags: MessageFlags.Ephemeral });
             }
           }
 
@@ -1247,16 +1247,16 @@ async function startBot(token, clientId, isMaster = false) {
 
             const targetServerId = interaction.options.getString("server_id") || interaction.guildId;
 
-            // 🛡️ SECURITY: Sanitize and validate server ID
+            // [SHIELD]️ SECURITY: Sanitize and validate server ID
             const sanitizedServerId = targetServerId.replace(/[^0-9]/g, "");
             if (!sanitizedServerId) {
-              return interaction.editReply({ content: "⛔ **Invalid Server ID**" });
+              return interaction.editReply({ content: "[X] **Invalid Server ID**" });
             }
 
-            // 🛡️ SECURITY: Validate workspace exists (multi-tenancy isolation)
+            // [SHIELD]️ SECURITY: Validate workspace exists (multi-tenancy isolation)
             if (interaction.options.getString("server_id") && !workspaces[sanitizedServerId]) {
-              console.log(`🛡️ SECURITY: Denied reset access to unknown workspace ${sanitizedServerId}`);
-              return interaction.editReply({ content: "⛔ **Server not found** - This server is not registered as a client." });
+              console.log(`[SHIELD]️ SECURITY: Denied reset access to unknown workspace ${sanitizedServerId}`);
+              return interaction.editReply({ content: "[X] **Server not found** - This server is not registered as a client." });
             }
 
             const kbDir = `./data/knowledge_bases/${sanitizedServerId}`;
@@ -1266,25 +1266,25 @@ async function startBot(token, clientId, isMaster = false) {
               const { vectorStores } = await import("./knowledge.js");
               if (vectorStores.has(sanitizedServerId)) {
                 vectorStores.delete(sanitizedServerId);
-                console.log(`🧹 Cleared vector store from memory for Guild ${sanitizedServerId}`);
+                console.log(`[CLEAN] Cleared vector store from memory for Guild ${sanitizedServerId}`);
               }
 
               // 2. Delete from filesystem
               if (fs.existsSync(kbDir)) {
                 fs.rmSync(kbDir, { recursive: true, force: true });
-                console.log(`🧹 Deleted knowledge base folder: ${kbDir}`);
+                console.log(`[CLEAN] Deleted knowledge base folder: ${kbDir}`);
               }
 
               await interaction.editReply({
                 content: `✅ **Knowledge Base Reset Complete!**\n\n` +
-                  `🗑️ Server: \`${sanitizedServerId}\`\n` +
-                  `📁 Folder: \`${kbDir}\` (deleted)\n` +
-                  `🧠 Memory: Cleared\n\n` +
+                  `[DELETE]️ Server: \`${sanitizedServerId}\`\n` +
+                  `[FILE] Folder: \`${kbDir}\` (deleted)\n` +
+                  `[AI] Memory: Cleared\n\n` +
                   `**Next Step:** Use \`/upload-knowledge\` to upload a fresh document.`
               });
             } catch (error) {
               console.error(`🔴 Reset Knowledge Error:`, error);
-              await interaction.editReply({ content: `❌ **Reset Failed:** ${error.message}` });
+              await interaction.editReply({ content: `[X] **Reset Failed:** ${error.message}` });
             }
           }
           return;
@@ -1310,33 +1310,33 @@ async function startBot(token, clientId, isMaster = false) {
           const isOwner = interaction.user.id === OWNER_ID;
 
           if (!isAdmin && !isOwner) {
-            return interaction.reply({ content: "⛔ **Admin Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin Only**", flags: MessageFlags.Ephemeral });
           }
 
           const targetServerId = interaction.options.getString("server_id");
 
           if (targetServerId && !isOwner) {
-            return interaction.reply({ content: "⛔ **Owner Only** - The `server_id` parameter is restricted to the bot owner for remote management.", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Owner Only** - The `server_id` parameter is restricted to the bot owner for remote management.", flags: MessageFlags.Ephemeral });
           }
 
           let guildId = targetServerId || interaction.guildId;
 
-          // 🛡️ SECURITY: Sanitize guildId to prevent path traversal
+          // [SHIELD]️ SECURITY: Sanitize guildId to prevent path traversal
           guildId = guildId.replace(/[^0-9]/g, "");
           if (!guildId) {
-            return interaction.reply({ content: "⛔ **Invalid Server ID**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Invalid Server ID**", flags: MessageFlags.Ephemeral });
           }
 
-          // 🛡️ SECURITY: Validate workspace exists (multi-tenancy isolation)
+          // [SHIELD]️ SECURITY: Validate workspace exists (multi-tenancy isolation)
           if (targetServerId && !workspaces[guildId]) {
-            console.log(`🛡️ SECURITY: Denied access to unknown workspace ${guildId}`);
-            return interaction.reply({ content: "⛔ **Server not found** - This server is not registered as a client.", flags: MessageFlags.Ephemeral });
+            console.log(`[SHIELD]️ SECURITY: Denied access to unknown workspace ${guildId}`);
+            return interaction.reply({ content: "[X] **Server not found** - This server is not registered as a client.", flags: MessageFlags.Ephemeral });
           }
 
           const attachment = interaction.options.getAttachment("file");
 
           if (attachment.size > 25 * 1024 * 1024) {
-            return interaction.reply({ content: "⛔ **File too large.** Maximum size is 25MB.", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **File too large.** Maximum size is 25MB.", flags: MessageFlags.Ephemeral });
           }
 
           await interaction.deferReply();
@@ -1385,12 +1385,12 @@ async function startBot(token, clientId, isMaster = false) {
 
             await initKnowledgeBase(guildId);
 
-            // 🧠 AUTO-GENERATE CONFIG FROM DOCUMENT
-            await interaction.editReply(`📊 Created ${finalDocs.length} chunks. Now analyzing document...`);
+            // [AI] AUTO-GENERATE CONFIG FROM DOCUMENT
+            await interaction.editReply(`[STATS] Created ${finalDocs.length} chunks. Now analyzing document...`);
 
             const autoConfig = await generateAutoConfig(text, guildId);
 
-            // 📋 EXTRACT FACTS for hybrid search (URLs, contracts, etc.) - USING GPT!
+            // [LIST] EXTRACT FACTS for hybrid search (URLs, contracts, etc.) - USING GPT!
             const facts = await extractFactsWithGPT(text);
             fs.writeFileSync(path.join(dir, "facts.json"), JSON.stringify(facts, null, 2));
 
@@ -1401,23 +1401,23 @@ async function startBot(token, clientId, isMaster = false) {
 
               await interaction.editReply(
                 `✅ **Knowledge Base Ready for ${guildId}**\n\n` +
-                `📊 **Chunks:** ${finalDocs.length} (from ${Math.round(text.length / 1024)}KB)\n\n` +
-                `🧠 **Auto-Detected Config:**\n` +
-                `> 📌 **Domain:** ${autoConfig.domain || "General"}\n` +
-                `> 📋 **Intents:** ${Object.keys(autoConfig.intents || {}).join(", ") || "None"}\n` +
-                `> 🏷️ **Entities:** ${entitiesCount} found\n` +
-                `> 🗣️ **Slang Terms:** ${slangCount} mapped\n\n` +
+                `[STATS] **Chunks:** ${finalDocs.length} (from ${Math.round(text.length / 1024)}KB)\n\n` +
+                `[AI] **Auto-Detected Config:**\n` +
+                `> [PIN] **Domain:** ${autoConfig.domain || "General"}\n` +
+                `> [LIST] **Intents:** ${Object.keys(autoConfig.intents || {}).join(", ") || "None"}\n` +
+                `> [TAG]️ **Entities:** ${entitiesCount} found\n` +
+                `> [TALK]️ **Slang Terms:** ${slangCount} mapped\n\n` +
                 `✅ Ready to answer questions!`
               );
             } else {
               await interaction.editReply(
                 `✅ **Knowledge Base Updated for ${guildId}**\n\n` +
-                `📊 Created ${finalDocs.length} chunks from ${Math.round(text.length / 1024)}KB of text.\n\n` +
+                `[STATS] Created ${finalDocs.length} chunks from ${Math.round(text.length / 1024)}KB of text.\n\n` +
                 `⚠️ Auto-config generation failed. Using global config.json settings.`
               );
             }
           } catch (e) {
-            await interaction.editReply(`❌ Error: ${e.message}`);
+            await interaction.editReply(`[X] Error: ${e.message}`);
           }
           return;
         }
@@ -1428,7 +1428,7 @@ async function startBot(token, clientId, isMaster = false) {
           const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
           if (!isAdmin && !isMod) {
-            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
           await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -1436,7 +1436,7 @@ async function startBot(token, clientId, isMaster = false) {
           const digest = await db.getDigest(interaction.guildId);
 
           const embed = new EmbedBuilder()
-            .setTitle("📊 Analytics Digest")
+            .setTitle("[STATS] Analytics Digest")
             .setDescription(`Analytics summary for ${interaction.guild.name}`)
             .setColor(0x5865F2)
             .addFields(
@@ -1469,15 +1469,15 @@ async function startBot(token, clientId, isMaster = false) {
           const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
           if (!isAdmin && !isMod) {
-            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
           if (!isTicketChannel(interaction.channel)) {
-            return interaction.reply({ content: "⛔ This command can only be used in ticket channels.", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] This command can only be used in ticket channels.", flags: MessageFlags.Ephemeral });
           }
 
           await db.lockTicket(interaction.channel.id);
-          await interaction.reply({ content: `🔒 Ticket locked. **${interaction.client.user.username}** will stop responding until ticket is unlocked.`, flags: MessageFlags.Ephemeral });
+          await interaction.reply({ content: `[LOCK] Ticket locked. **${interaction.client.user.username}** will stop responding until ticket is unlocked.`, flags: MessageFlags.Ephemeral });
         }
 
         if (commandName === "unlock-ticket") {
@@ -1486,15 +1486,15 @@ async function startBot(token, clientId, isMaster = false) {
           const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
           if (!isAdmin && !isMod) {
-            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
           if (!isTicketChannel(interaction.channel)) {
-            return interaction.reply({ content: "⛔ This command can only be used in ticket channels.", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] This command can only be used in ticket channels.", flags: MessageFlags.Ephemeral });
           }
 
           await db.unlockTicket(interaction.channel.id);
-          await interaction.reply({ content: `🔓 Ticket unlocked. **${interaction.client.user.username}** will resume responding.`, flags: MessageFlags.Ephemeral });
+          await interaction.reply({ content: `[UNLOCK] Ticket unlocked. **${interaction.client.user.username}** will resume responding.`, flags: MessageFlags.Ephemeral });
         }
 
         if (commandName === "user-stats") {
@@ -1503,14 +1503,14 @@ async function startBot(token, clientId, isMaster = false) {
           const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
           if (!isAdmin && !isMod) {
-            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
           const user = interaction.options.getUser("user");
           const stats = await db.getUserStats(interaction.guildId, user.id);
 
           const embed = new EmbedBuilder()
-            .setTitle(`📊 User Statistics: ${user.username}`)
+            .setTitle(`[STATS] User Statistics: ${user.username}`)
             .setThumbnail(user.displayAvatarURL())
             .setColor(0x5865F2)
             .addFields(
@@ -1529,15 +1529,15 @@ async function startBot(token, clientId, isMaster = false) {
           const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
           if (!isAdmin && !isMod) {
-            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
           if (!isTicketChannel(interaction.channel)) {
-            return interaction.reply({ content: "⛔ This command can only be used in ticket channels.", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] This command can only be used in ticket channels.", flags: MessageFlags.Ephemeral });
           }
 
           await db.clearHistory(interaction.channel.id);
-          await interaction.reply({ content: "🗑️ AI conversation history cleared for this ticket.", flags: MessageFlags.Ephemeral });
+          await interaction.reply({ content: "[DELETE]️ AI conversation history cleared for this ticket.", flags: MessageFlags.Ephemeral });
         }
 
         if (commandName === "update-knowledge") {
@@ -1546,7 +1546,7 @@ async function startBot(token, clientId, isMaster = false) {
           const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
           if (!isAdmin && !isMod) {
-            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
           await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -1555,7 +1555,7 @@ async function startBot(token, clientId, isMaster = false) {
             await initKnowledgeBase(interaction.guildId);
             await interaction.editReply({ content: "✅ Knowledge base reloaded successfully!" });
           } catch (e) {
-            await interaction.editReply({ content: `❌ Error reloading knowledge base: ${e.message}` });
+            await interaction.editReply({ content: `[X] Error reloading knowledge base: ${e.message}` });
           }
         }
 
@@ -1564,7 +1564,7 @@ async function startBot(token, clientId, isMaster = false) {
           const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
 
           if (!isAdmin) {
-            return interaction.reply({ content: "⛔ **Admin Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin Only**", flags: MessageFlags.Ephemeral });
           }
 
           const enabled = interaction.options.getBoolean("enabled");
@@ -1586,7 +1586,7 @@ async function startBot(token, clientId, isMaster = false) {
           const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
           if (!isAdmin && !isMod) {
-            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
           await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -1608,7 +1608,7 @@ async function startBot(token, clientId, isMaster = false) {
           const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
           if (!isAdmin && !isMod) {
-            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
           await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -1635,12 +1635,12 @@ async function startBot(token, clientId, isMaster = false) {
           };
 
           // Build urgent ticket list (oldest first)
-          let description = "**🚨 These tickets need human attention:**\n\n";
+          let description = "**[!] These tickets need human attention:**\n\n";
           let count = 0;
           for (const t of tickets.slice(0, 10)) {
             count++;
             const age = formatAge(t.ageMs);
-            const urgency = t.ageMs > 60 * 60 * 1000 ? "🔥" : "⏰"; // Fire if > 1 hour
+            const urgency = t.ageMs > 60 * 60 * 1000 ? "[!]" : "⏰"; // Fire if > 1 hour
 
             description += `${urgency} **#${count}** <#${t.channelId}>\n`;
             description += `   ├ Waiting: **${age}**\n`;
@@ -1652,13 +1652,13 @@ async function startBot(token, clientId, isMaster = false) {
           }
 
           const embed = new EmbedBuilder()
-            .setTitle("🚨 Escalated Tickets Queue")
+            .setTitle("[!] Escalated Tickets Queue")
             .setDescription(description.slice(0, 4000))
             .setColor(0xFF0000)
             .addFields(
-              { name: "⏳ Oldest Ticket", value: formatAge(tickets[0].ageMs), inline: true },
-              { name: "📊 Total Waiting", value: `${tickets.length}`, inline: true },
-              { name: "💡 Tip", value: "Click the channel link to jump directly to the ticket", inline: false }
+              { name: "[WAIT] Oldest Ticket", value: formatAge(tickets[0].ageMs), inline: true },
+              { name: "[STATS] Total Waiting", value: `${tickets.length}`, inline: true },
+              { name: "[TIP] Tip", value: "Click the channel link to jump directly to the ticket", inline: false }
             )
             .setFooter({ text: "Sorted by age (oldest first)" })
             .setTimestamp();
@@ -1672,7 +1672,7 @@ async function startBot(token, clientId, isMaster = false) {
           const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
           if (!isAdmin && !isMod) {
-            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
           await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -1690,33 +1690,33 @@ async function startBot(token, clientId, isMaster = false) {
           });
 
           if (results.length === 0) {
-            return interaction.editReply({ content: `🔍 No results found for: **"${query}"**` });
+            return interaction.editReply({ content: `[SEARCH] No results found for: **"${query}"**` });
           }
 
           // Build results embed
-          let description = `🔍 **Search Results for:** "${query}"\n`;
-          if (filterUser) description += `👤 **Filtered by:** ${filterUser.username}\n`;
+          let description = `[SEARCH] **Search Results for:** "${query}"\n`;
+          if (filterUser) description += `[USER] **Filtered by:** ${filterUser.username}\n`;
           description += `\n`;
 
           for (const ticket of results) {
-            const status = ticket.closedAt ? "🔒 Closed" : "🟢 Open";
+            const status = ticket.closedAt ? "[LOCK] Closed" : "🟢 Open";
             const date = new Date(ticket.createdAt).toLocaleDateString();
 
-            description += `**📁 Ticket** <#${ticket.channelId}> ${status}\n`;
-            description += `   📅 Created: ${date}\n`;
+            description += `**[FILE] Ticket** <#${ticket.channelId}> ${status}\n`;
+            description += `   [DATE] Created: ${date}\n`;
 
             // Show first matching message as preview
             const firstMatch = ticket.matches[0];
             if (firstMatch) {
               const preview = firstMatch.content.slice(0, 100).replace(/\n/g, " ");
-              description += `   💬 Match: "${preview}..."\n`;
-              description += `   👤 By: ${firstMatch.username || "Unknown"}\n`;
+              description += `   [MSG] Match: "${preview}..."\n`;
+              description += `   [USER] By: ${firstMatch.username || "Unknown"}\n`;
             }
             description += "\n";
           }
 
           const embed = new EmbedBuilder()
-            .setTitle("📚 Transcript Search")
+            .setTitle("[DOCS] Transcript Search")
             .setDescription(description.slice(0, 4000))
             .setColor(0x5865F2)
             .setFooter({ text: `Found ${results.length} tickets with matches` })
@@ -1731,7 +1731,7 @@ async function startBot(token, clientId, isMaster = false) {
           const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
           if (!isAdmin && !isMod) {
-            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
           }
 
           await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -1740,22 +1740,22 @@ async function startBot(token, clientId, isMaster = false) {
           const tickets = await db.searchByUser(interaction.guildId, targetUser.id, 15);
 
           if (tickets.length === 0) {
-            return interaction.editReply({ content: `📭 No ticket history found for ${targetUser.username}` });
+            return interaction.editReply({ content: `[EMPTY] No ticket history found for ${targetUser.username}` });
           }
 
           let description = "";
           for (const t of tickets) {
-            const status = t.closed_at ? "🔒" : "🟢";
+            const status = t.closed_at ? "[LOCK]" : "🟢";
             const date = new Date(t.created_at).toLocaleDateString();
             const preview = t.first_message ? t.first_message.slice(0, 60).replace(/\n/g, " ") : "No message";
 
             description += `${status} <#${t.channel_id}> • ${date}\n`;
-            description += `   📝 "${preview}..."\n`;
-            description += `   💬 ${t.message_count} messages\n\n`;
+            description += `   [NOTE] "${preview}..."\n`;
+            description += `   [MSG] ${t.message_count} messages\n\n`;
           }
 
           const embed = new EmbedBuilder()
-            .setTitle(`📋 Ticket History: ${targetUser.username}`)
+            .setTitle(`[LIST] Ticket History: ${targetUser.username}`)
             .setThumbnail(targetUser.displayAvatarURL())
             .setDescription(description.slice(0, 4000))
             .setColor(0x5865F2)
@@ -1774,7 +1774,7 @@ async function startBot(token, clientId, isMaster = false) {
             const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
 
             if (!isAdmin && !isMod) {
-              return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+              return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
             }
 
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -1783,7 +1783,7 @@ async function startBot(token, clientId, isMaster = false) {
             const data = await db.getAllTicketsForRegistry(interaction.guildId, filter, 0);
 
             if (data.total === 0) {
-              return interaction.editReply({ content: "📭 No tickets found in this server." });
+              return interaction.editReply({ content: "[EMPTY] No tickets found in this server." });
             }
 
             const { embed, components } = buildRegistryEmbed(data, filter);
@@ -1797,21 +1797,21 @@ async function startBot(token, clientId, isMaster = false) {
         }
 
         if (commandName === "diagnose") {
-          if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
+          if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "[X] **Owner Only**", flags: MessageFlags.Ephemeral });
 
           await interaction.deferReply();
-          let report = "🩺 **System Diagnostic Report**\n\n";
+          let report = "[DIAG] **System Diagnostic Report**\n\n";
 
           // 1. Check Env Vars
           report += "**1. Environment Variables**\n";
-          report += `✅ OPENAI_API_KEY: ${process.env.OPENAI_API_KEY ? "Set" : "❌ MISSING"}\n`;
-          report += `✅ DISCORD_TOKEN: ${process.env.DISCORD_TOKEN ? "Set" : "❌ MISSING"}\n\n`;
+          report += `✅ OPENAI_API_KEY: ${process.env.OPENAI_API_KEY ? "Set" : "[X] MISSING"}\n`;
+          report += `✅ DISCORD_TOKEN: ${process.env.DISCORD_TOKEN ? "Set" : "[X] MISSING"}\n\n`;
 
           // 2. Check Config
           report += "**2. Configuration**\n";
           const cfg = getConfig(interaction.guildId);
           report += `✅ Project Name: ${cfg.projectName}\n`;
-          report += `✅ Expansion Prompt: ${cfg.expansionPrompt ? "Found" : "❌ MISSING"}\n`;
+          report += `✅ Expansion Prompt: ${cfg.expansionPrompt ? "Found" : "[X] MISSING"}\n`;
           if (cfg.expansionPrompt) {
             report += `   - Role: ${cfg.expansionPrompt.role}\n`;
             report += `   - Content Length: ${cfg.expansionPrompt.content.length} chars\n`;
@@ -1832,59 +1832,59 @@ async function startBot(token, clientId, isMaster = false) {
               report += `⚠️ Returned Empty (Check logs for error)\n`;
             }
           } catch (e) {
-            report += `❌ Failed: ${e.message}\n`;
+            report += `[X] Failed: ${e.message}\n`;
           }
           await interaction.editReply(report);
         }
 
         if (commandName === "debug-rag") {
-          if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "⛔ **Owner Only**", flags: MessageFlags.Ephemeral });
+          if (interaction.user.id !== OWNER_ID) return interaction.reply({ content: "[X] **Owner Only**", flags: MessageFlags.Ephemeral });
 
           const query = interaction.options.getString("query");
           await interaction.deferReply();
 
           try {
-            await interaction.editReply("🔄 Loading modules...");
+            await interaction.editReply("[REFRESH] Loading modules...");
             const { expandQuery, initKnowledgeBase, vectorStores } = await import("./knowledge.js");
             const cfg = getConfig(interaction.guildId);
 
-            let log = `🔍 **RAG Debug: "${query}"**\n\n`;
+            let log = `[SEARCH] **RAG Debug: "${query}"**\n\n`;
 
             // 1. Check KB
-            await interaction.editReply("🔄 Checking Knowledge Base...");
+            await interaction.editReply("[REFRESH] Checking Knowledge Base...");
             if (!vectorStores.has(interaction.guildId)) await initKnowledgeBase(interaction.guildId);
             const store = vectorStores.get(interaction.guildId);
             if (!store) {
-              log += "❌ Vector Store NOT loaded.\n";
+              log += "[X] Vector Store NOT loaded.\n";
               await interaction.editReply(log);
               return;
             }
             log += `✅ Vector Store Loaded (Docs: ${store.docstore?._docs?.size || 0})\n`;
 
             // 2. Expand
-            await interaction.editReply("🔄 Expanding Query (AI)...");
+            await interaction.editReply("[REFRESH] Expanding Query (AI)...");
             const synonyms = await expandQuery(query, cfg);
             const searchQuery = synonyms.length > 0 ? `${query} ${synonyms.join(" ")}` : query;
-            log += `🔀 Expanded: \`${searchQuery}\`\n`;
+            log += `[SWAP] Expanded: \`${searchQuery}\`\n`;
 
             // 3. Retrieve
-            await interaction.editReply("🔄 Retrieving Candidates...");
+            await interaction.editReply("[REFRESH] Retrieving Candidates...");
             const candidates = await store.similaritySearch(searchQuery, 10);
-            log += `📄 Retrieved ${candidates.length} candidates.\n\n`;
+            log += `[DOC] Retrieved ${candidates.length} candidates.\n\n`;
 
             candidates.forEach((c, i) => {
               log += `**[Chunk ${i}]**\n> ${c.pageContent.replace(/\n/g, ' ')}\n\n`;
             });
 
-            await interaction.editReply("🔄 Generating Log File...");
+            await interaction.editReply("[REFRESH] Generating Log File...");
             const buffer = Buffer.from(log, 'utf-8');
             await interaction.editReply({
-              content: "🔍 **Debug Log Generated**",
+              content: "[SEARCH] **Debug Log Generated**",
               files: [{ attachment: buffer, name: 'debug_log.txt' }]
             });
           } catch (e) {
             console.error(e);
-            await interaction.editReply(`❌ Error: ${e.message}`);
+            await interaction.editReply(`[X] Error: ${e.message}`);
           }
         }
       }
@@ -1898,11 +1898,11 @@ async function startBot(token, clientId, isMaster = false) {
     return true;
   } catch (err) {
     if (err.code === 'DisallowedIntents' || err.message.includes('disallowed intents')) {
-      console.error(`❌ [${clientId}] FAILED: Privileged Intents (MessageContent/GuildMembers) are NOT enabled in Developer Portal.`);
-      console.error(`👉 GO TO: https://discord.com/developers/applications/${clientId}/bot and enable ALL Privileged Intents.`);
+      console.error(`[X] [${clientId}] FAILED: Privileged Intents (MessageContent/GuildMembers) are NOT enabled in Developer Portal.`);
+      console.error(`-> GO TO: https://discord.com/developers/applications/${clientId}/bot and enable ALL Privileged Intents.`);
       return "Disallowed Intents: Enable Message Content & Guild Members in Dev Portal.";
     } else {
-      console.error(`❌ [${clientId}] Login Failed:`, err.message);
+      console.error(`[X] [${clientId}] Login Failed:`, err.message);
       return `Login Failed: ${err.message}`;
     }
   }
@@ -1913,7 +1913,7 @@ const ESCALATION_CHECK_INTERVAL = 15 * 60 * 1000; // 15 minutes
 const ESCALATION_THRESHOLD_MINUTES = 30; // Alert after 30 mins
 
 async function startEscalationAlerts() {
-  console.log("🚨 Escalation Alert System started (checks every 15 mins)");
+  console.log("[!] Escalation Alert System started (checks every 15 mins)");
 
   const checkEscalations = async () => {
     try {
@@ -1951,7 +1951,7 @@ async function startEscalationAlerts() {
         };
 
         // Build alert embed
-        let description = `**🔥 ${staleTickets.length} ticket${staleTickets.length > 1 ? 's have' : ' has'} been waiting 30+ minutes:**\n\n`;
+        let description = `**[!] ${staleTickets.length} ticket${staleTickets.length > 1 ? 's have' : ' has'} been waiting 30+ minutes:**\n\n`;
 
         for (const t of staleTickets.slice(0, 10)) {
           const age = formatAge(t.ageMs);
@@ -1967,10 +1967,10 @@ async function startEscalationAlerts() {
         const modPing = cfg.modRoleId ? `<@&${cfg.modRoleId}>` : "";
 
         const embed = new EmbedBuilder()
-          .setTitle("🚨 ESCALATED TICKETS NEED ATTENTION")
+          .setTitle("[!] ESCALATED TICKETS NEED ATTENTION")
           .setDescription(description)
           .setColor(0xFF0000)
-          .addFields({ name: "💡 Tip", value: "Use `/escalated` to see the full queue", inline: false })
+          .addFields({ name: "[TIP] Tip", value: "Use `/escalated` to see the full queue", inline: false })
           .setFooter({ text: "Alerts repeat every 4 hours if unresolved" })
           .setTimestamp();
 
@@ -1979,10 +1979,10 @@ async function startEscalationAlerts() {
         // Mark as alerted
         await db.markTicketsAlerted(staleTickets.map(t => t.channelId));
 
-        console.log(`🚨 Sent escalation alert for ${staleTickets.length} tickets in Guild ${guildId}`);
+        console.log(`[!] Sent escalation alert for ${staleTickets.length} tickets in Guild ${guildId}`);
       }
     } catch (err) {
-      console.error("❌ Escalation alert error:", err.message);
+      console.error("[X] Escalation alert error:", err.message);
     }
   };
 
@@ -1993,7 +1993,7 @@ async function startEscalationAlerts() {
 
 /* ---------------------------- MAIN ENTRY ---------------------------- */
 (async () => {
-  console.log("🚀 Starting Multi-Bot System...");
+  console.log("[START] Starting Multi-Bot System...");
 
   // Check for Sharding Mode
   const isSharded = process.env.IS_SHARDED === 'true';
@@ -2001,7 +2001,7 @@ async function startEscalationAlerts() {
   const shardClients = process.env.SHARD_CLIENTS ? JSON.parse(process.env.SHARD_CLIENTS) : null;
 
   if (isSharded) {
-    console.log(`🔹 Running in SHARDED mode (Shard ${shardId})`);
+    console.log(`- Running in SHARDED mode (Shard ${shardId})`);
     console.log(`   - Assigned Clients: ${shardClients ? shardClients.length : 0}`);
   }
 
@@ -2018,7 +2018,7 @@ async function startEscalationAlerts() {
     const used = process.memoryUsage();
     const heapMB = Math.round(used.heapUsed / 1024 / 1024);
     const totalMB = Math.round(used.heapTotal / 1024 / 1024);
-    console.log(`📊 [Shard ${shardId}] Memory: ${heapMB}MB / ${totalMB}MB heap | RSS: ${Math.round(used.rss / 1024 / 1024)}MB`);
+    console.log(`[STATS] [Shard ${shardId}] Memory: ${heapMB}MB / ${totalMB}MB heap | RSS: ${Math.round(used.rss / 1024 / 1024)}MB`);
   }, 60000); // Log every minute
 
   // Start Master Bot (Only on Shard 0 or non-sharded)
@@ -2026,7 +2026,7 @@ async function startEscalationAlerts() {
     if (process.env.DISCORD_TOKEN) {
       await startBot(process.env.DISCORD_TOKEN, process.env.CLIENT_ID, true);
     } else {
-      console.error("❌ Missing DISCORD_TOKEN");
+      console.error("[X] Missing DISCORD_TOKEN");
     }
   }
 
@@ -2038,7 +2038,7 @@ async function startEscalationAlerts() {
     }
 
     if (ws.token && ws.clientId) {
-      console.log(`🚀 [Shard ${shardId}] Starting Client Bot for Guild ${guildId}...`);
+      console.log(`[START] [Shard ${shardId}] Starting Client Bot for Guild ${guildId}...`);
       await startBot(ws.token, ws.clientId);
     }
   }

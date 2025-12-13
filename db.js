@@ -616,6 +616,6 @@ setInterval(() => {
     const THIRTY_DAYS_AGO = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     const result = db.prepare('DELETE FROM tickets WHERE closed_at IS NOT NULL AND closed_at < ?').run(THIRTY_DAYS_AGO);
     if (result.changes > 0) {
-        console.log(`🧹 Auto-Archiver: Deleted ${result.changes} old tickets.`);
+        console.log(`[CLEAN] Auto-Archiver: Deleted ${result.changes} old tickets.`);
     }
 }, 60 * 60 * 1000);
