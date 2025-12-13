@@ -1908,6 +1908,89 @@ async function startBot(token, clientId, isMaster = false) {
   }
 }
 
+/* ---------------------------- ESCALATION ALERT SYSTEM ---------------------------- */
+const ESCALATION_CHECK_INTERVAL = 15 * 60 * 1000; // 15 minutes
+const ESCALATION_THRESHOLD_MINUTES = 30; // Alert after 30 mins
+
+async function startEscalationAlerts() {
+  console.log("🚨 Escalation Alert System started (checks every 15 mins)");
+
+  const checkEscalations = async () => {
+    try {
+      // Get all guilds with escalated tickets
+      const guilds = await db.getGuildsWithEscalatedTickets();
+
+      for (const guildId of guilds) {
+        const staleTickets = await db.getStaleEscalatedTickets(guildId, ESCALATION_THRESHOLD_MINUTES);
+
+        if (staleTickets.length === 0) continue;
+
+        // Get config for this guild
+        const cfg = getConfig(guildId);
+        if (!cfg.logChannelId) continue;
+
+        // Find the bot client for this guild
+        let client = null;
+        for (const [id, c] of activeBots.entries()) {
+          if (c.guilds.cache.has(guildId)) {
+            client = c;
+            break;
+          }
+        }
+        if (!client) continue;
+
+        const logChannel = client.guilds.cache.get(guildId)?.channels.cache.get(cfg.logChannelId);
+        if (!logChannel) continue;
+
+        // Format age nicely
+        const formatAge = (ms) => {
+          const mins = Math.floor(ms / 60000);
+          const hours = Math.floor(mins / 60);
+          if (hours > 0) return `${hours}h ${mins % 60}m`;
+          return `${mins}m`;
+        };
+
+        // Build alert embed
+        let description = `**🔥 ${staleTickets.length} ticket${staleTickets.length > 1 ? 's have' : ' has'} been waiting 30+ minutes:**\n\n`;
+
+        for (const t of staleTickets.slice(0, 10)) {
+          const age = formatAge(t.ageMs);
+          const topic = t.topicSummary || "No summary";
+          description += `• <#${t.channelId}> — waiting **${age}**\n`;
+          description += `  Topic: "${topic}"\n\n`;
+        }
+
+        if (staleTickets.length > 10) {
+          description += `\n... and ${staleTickets.length - 10} more. Use \`/escalated\` to see all.`;
+        }
+
+        const modPing = cfg.modRoleId ? `<@&${cfg.modRoleId}>` : "";
+
+        const embed = new EmbedBuilder()
+          .setTitle("🚨 ESCALATED TICKETS NEED ATTENTION")
+          .setDescription(description)
+          .setColor(0xFF0000)
+          .addFields({ name: "💡 Tip", value: "Use `/escalated` to see the full queue", inline: false })
+          .setFooter({ text: "Alerts repeat every 4 hours if unresolved" })
+          .setTimestamp();
+
+        await logChannel.send({ content: modPing, embeds: [embed] });
+
+        // Mark as alerted
+        await db.markTicketsAlerted(staleTickets.map(t => t.channelId));
+
+        console.log(`🚨 Sent escalation alert for ${staleTickets.length} tickets in Guild ${guildId}`);
+      }
+    } catch (err) {
+      console.error("❌ Escalation alert error:", err.message);
+    }
+  };
+
+  // Run immediately, then every 15 minutes
+  setTimeout(checkEscalations, 60000); // Wait 1 min after startup
+  setInterval(checkEscalations, ESCALATION_CHECK_INTERVAL);
+}
+
 /* ---------------------------- MAIN ENTRY ---------------------------- */
 (async () => {
   console.log("🚀 Starting Multi-Bot System...");
@@ -1925,6 +2008,9 @@ async function startBot(token, clientId, isMaster = false) {
   // Start transcript archiver (Only on Shard 0 or non-sharded)
   if (!isSharded || shardId === '0') {
     startArchiver();
+
+    // Start escalation alert checker (every 15 minutes)
+    startEscalationAlerts();
   }
 
   // Memory monitoring for Render logs

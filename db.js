@@ -83,6 +83,16 @@ try {
     }
 }
 
+// Migration: Add alerted_at column for escalation alerts
+try {
+    db.exec(`ALTER TABLE tickets ADD COLUMN alerted_at TEXT`);
+    console.log("✅ Database migrated: Added alerted_at column for escalation alerts.");
+} catch (err) {
+    if (!err.message.includes('duplicate column name')) {
+        console.error("⚠️ Migration warning:", err.message);
+    }
+}
+
 // --- Prepared Statements (Optimization) ---
 const insertTicket = db.prepare('INSERT OR IGNORE INTO tickets (channel_id, guild_id, user_id, locked, created_at, topic_summary, sentiment) VALUES (?, ?, ?, ?, ?, ?, ?)');
 const updateTicketLock = db.prepare('UPDATE tickets SET locked = ? WHERE channel_id = ?');
@@ -303,10 +313,68 @@ export async function getEscalatedTickets(guildId) {
         lastMessage: t.last_message ? t.last_message.slice(0, 100) : null,
         lastUser: t.last_user,
         messageCount: t.message_count,
+        topicSummary: t.topic_summary,
         // Calculate age (oldest first for escalated)
         ageMs: Date.now() - new Date(t.created_at).getTime()
     }));
 }
+
+// --- Escalation Alerts ---
+
+/**
+ * Get escalated tickets that have been waiting longer than the threshold
+ * and haven't been alerted yet (or were alerted more than 4 hours ago)
+ * @param {string} guildId - The guild to check
+ * @param {number} thresholdMinutes - Minutes before alerting (default 30)
+ */
+export async function getStaleEscalatedTickets(guildId, thresholdMinutes = 30) {
+    const thresholdTime = new Date(Date.now() - thresholdMinutes * 60 * 1000).toISOString();
+    const realertTime = new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(); // 4 hours
+
+    const tickets = db.prepare(`
+        SELECT t.*, 
+               (SELECT content FROM messages WHERE channel_id = t.channel_id ORDER BY timestamp DESC LIMIT 1) as last_message
+        FROM tickets t
+        WHERE t.guild_id = ?
+          AND t.closed_at IS NULL
+          AND t.locked = 1
+          AND t.created_at < ?
+          AND (t.alerted_at IS NULL OR t.alerted_at < ?)
+        ORDER BY t.created_at ASC
+    `).all(guildId, thresholdTime, realertTime);
+
+    return tickets.map(t => ({
+        channelId: t.channel_id,
+        userId: t.user_id,
+        createdAt: t.created_at,
+        topicSummary: t.topic_summary,
+        lastMessage: t.last_message ? t.last_message.slice(0, 80) : null,
+        ageMs: Date.now() - new Date(t.created_at).getTime()
+    }));
+}
+
+/**
+ * Mark tickets as alerted so we don't spam
+ */
+export async function markTicketsAlerted(channelIds) {
+    const now = new Date().toISOString();
+    const stmt = db.prepare('UPDATE tickets SET alerted_at = ? WHERE channel_id = ?');
+    for (const id of channelIds) {
+        stmt.run(now, id);
+    }
+}
+
+/**
+ * Get all guilds that have escalated tickets (for background job)
+ */
+export async function getGuildsWithEscalatedTickets() {
+    return db.prepare(`
+        SELECT DISTINCT guild_id 
+        FROM tickets 
+        WHERE closed_at IS NULL AND locked = 1
+    `).all().map(r => r.guild_id);
+}
+
 
 export async function getUserStats(guildId, userId) {
     const userTickets = db.prepare('SELECT * FROM tickets WHERE guild_id = ? AND user_id = ?').all(guildId, userId);
