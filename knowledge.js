@@ -128,6 +128,70 @@ function getModel(modelName = "gpt-4o-mini") {
     });
 }
 
+// --- 🎫 TICKET SUMMARY GENERATOR ---
+/**
+ * Generates a short topic summary and sentiment for a ticket
+ * @param {string} firstMessage - The user's initial message
+ * @returns {Promise<{summary: string, sentiment: string}>}
+ */
+export async function generateTicketSummary(firstMessage) {
+    if (!firstMessage || firstMessage.length < 5) {
+        return { summary: "General Inquiry", sentiment: "neutral" };
+    }
+
+    try {
+        const prompt = `Analyze this support ticket message and provide:
+1. A 3-5 word topic summary (like a subject line)
+2. A sentiment classification
+
+Message: "${firstMessage.slice(0, 500)}"
+
+Output JSON only:
+{
+  "summary": "3-5 word topic",
+  "sentiment": "high_risk OR neutral OR positive"
+}
+
+Sentiment Guide:
+- high_risk: User frustrated, angry, money issues, urgent problems, errors, failures
+- neutral: Basic questions, how-to, general inquiry
+- positive: Praise, thanks, feature requests, excitement
+
+Output ONLY valid JSON.`;
+
+        const response = await getModel("gpt-4o-mini").invoke([{ role: "user", content: prompt }]);
+        const content = response.content.trim();
+
+        const jsonMatch = content.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+            const result = JSON.parse(jsonMatch[0]);
+            console.log(`🎫 Ticket Summary: "${result.summary}" | Sentiment: ${result.sentiment}`);
+            return {
+                summary: result.summary?.slice(0, 50) || "General Inquiry",
+                sentiment: ["high_risk", "neutral", "positive"].includes(result.sentiment)
+                    ? result.sentiment
+                    : "neutral"
+            };
+        }
+    } catch (e) {
+        console.error("⚠️ Ticket summary generation failed:", e.message);
+    }
+
+    // Fallback: Simple heuristic
+    const lowerMsg = firstMessage.toLowerCase();
+    let sentiment = "neutral";
+    if (lowerMsg.match(/error|fail|broken|stuck|lost|scam|angry|urgent|help|problem|issue|wrong/)) {
+        sentiment = "high_risk";
+    } else if (lowerMsg.match(/thank|love|great|awesome|amazing|good|nice|happy/)) {
+        sentiment = "positive";
+    }
+
+    return {
+        summary: firstMessage.slice(0, 40).replace(/\n/g, " ") + "...",
+        sentiment
+    };
+}
+
 // --- 🛡️ PROMPT INJECTION GUARD ---
 /**
  * Sanitizes user input to prevent prompt injection attacks

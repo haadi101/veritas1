@@ -16,7 +16,7 @@ import * as db from './db.js';
 import { readJSON, writeJSON } from "./file.js";
 import { PROJECT_CONFIG, WORKSPACES_FILE, RULES_FILE, USAGE_FILE } from "./config.js";
 import { detectGreeting, sendSmart } from "./util.js";
-import { initKnowledgeBase, getAnswerFromKnowledgeBase, generateAutoConfig, loadServerConfig, checkRateLimit, extractFactsWithGPT } from "./knowledge.js";
+import { initKnowledgeBase, getAnswerFromKnowledgeBase, generateAutoConfig, loadServerConfig, checkRateLimit, extractFactsWithGPT, generateTicketSummary } from "./knowledge.js";
 import { startArchiver } from "./transcript-archiver.js";
 
 const OWNER_ID = process.env.OWNER_ID;
@@ -270,6 +270,83 @@ function buildTicketPageEmbed(tickets, page) {
   return { embed, components };
 }
 
+// --- Ticket Registry Embed Builder ---
+function buildRegistryEmbed(data, filter = 'all') {
+  const { tickets, total, page, totalPages } = data;
+
+  const formatAge = (createdAt) => {
+    const ms = Date.now() - new Date(createdAt).getTime();
+    const mins = Math.floor(ms / 60000);
+    const hours = Math.floor(mins / 60);
+    const days = Math.floor(hours / 24);
+    if (days > 0) return `${days}d ago`;
+    if (hours > 0) return `${hours}h ago`;
+    return `${mins}m ago`;
+  };
+
+  const sentimentIcon = (s) => {
+    if (s === 'high_risk') return '🔴';
+    if (s === 'positive') return '🟢';
+    return '⚪';
+  };
+
+  const filterLabel = filter === 'open' ? 'Open' : filter === 'closed' ? 'Closed' : 'All';
+
+  let description = "";
+  const start = page * 10;
+
+  for (let i = 0; i < tickets.length; i++) {
+    const t = tickets[i];
+    const num = start + i + 1;
+    const sentiment = sentimentIcon(t.sentiment);
+    const status = t.closed_at ? '🔒 Closed' : (t.locked ? '🔴 Escalated' : '🟢 Open');
+    const topic = t.topic_summary || 'No summary';
+    const age = formatAge(t.created_at);
+
+    description += `**#${num}** <#${t.channel_id}> | <@${t.user_id}> | ${sentiment}\n`;
+    description += `▫️ Topic: "${topic}"\n`;
+    description += `▫️ Status: ${status} • Created: ${age}\n\n`;
+  }
+
+  if (tickets.length === 0) {
+    description = "No tickets found matching this filter.";
+  }
+
+  const embed = new EmbedBuilder()
+    .setTitle("🗃️ Global Ticket Registry")
+    .setDescription(description.slice(0, 4000))
+    .setColor(0x5865F2)
+    .setFooter({ text: `Page ${page + 1} of ${totalPages} • Displaying ${start + 1}-${Math.min(start + tickets.length, total)} of ${total} tickets • Filter: ${filterLabel}` })
+    .setTimestamp();
+
+  // Navigation + Filter + Export buttons
+  const navRow = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`registry_prev_${page - 1}_${filter}`)
+      .setLabel("◀️ Previous")
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(page === 0),
+    new ButtonBuilder()
+      .setCustomId(`registry_next_${page + 1}_${filter}`)
+      .setLabel("Next ▶️")
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(page >= totalPages - 1)
+  );
+
+  const actionRow = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`registry_filter_${filter === 'all' ? 'open' : filter === 'open' ? 'closed' : 'all'}`)
+      .setLabel(`🔽 Filter: ${filterLabel}`)
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId(`registry_export_${filter}`)
+      .setLabel("📥 Export CSV")
+      .setStyle(ButtonStyle.Success)
+  );
+
+  return { embed, components: [navRow, actionRow] };
+}
+
 /* ---------------------------- COMMANDS DEFINITION ---------------------------- */
 const commands = [
   new SlashCommandBuilder().setName("update-knowledge").setDescription("Reload the knowledge base (Admin/Mod)"),
@@ -338,6 +415,16 @@ const commands = [
     .addUserOption(o => o.setName("user").setDescription("Filter by user (optional)").setRequired(false)),
   new SlashCommandBuilder().setName("user-history").setDescription("View all tickets from a user (Mod/Admin)")
     .addUserOption(o => o.setName("user").setDescription("The user to search").setRequired(true)),
+  new SlashCommandBuilder().setName("tickets").setDescription("Global ticket registry (Mod/Admin)")
+    .addSubcommand(sub => sub
+      .setName("list")
+      .setDescription("View all tickets with filters and export")
+      .addStringOption(o => o.setName("filter").setDescription("Filter tickets").addChoices(
+        { name: "All Tickets", value: "all" },
+        { name: "Open Only", value: "open" },
+        { name: "Closed Only", value: "closed" }
+      ).setRequired(false))
+    ),
 ];
 
 async function refreshCommands(token, clientId, isMaster = false, guildId = null) {
@@ -721,6 +808,71 @@ async function startBot(token, clientId, isMaster = false) {
           const { embed, components } = buildTicketPageEmbed(tickets, page);
           await interaction.editReply({ embeds: [embed], components });
         }
+
+        // --- Registry Pagination Buttons ---
+        if (interaction.customId.startsWith("registry_prev_") || interaction.customId.startsWith("registry_next_")) {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+          }
+
+          await interaction.deferUpdate();
+
+          // Parse customId: registry_prev_2_open or registry_next_3_closed
+          const parts = interaction.customId.split("_");
+          const page = parseInt(parts[2]);
+          const filter = parts[3] || "all";
+
+          const data = await db.getAllTicketsForRegistry(interaction.guildId, filter, page);
+          const { embed, components } = buildRegistryEmbed(data, filter);
+          await interaction.editReply({ embeds: [embed], components });
+        }
+
+        // --- Registry Filter Toggle ---
+        if (interaction.customId.startsWith("registry_filter_")) {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+          }
+
+          await interaction.deferUpdate();
+
+          const newFilter = interaction.customId.replace("registry_filter_", "");
+          const data = await db.getAllTicketsForRegistry(interaction.guildId, newFilter, 0);
+          const { embed, components } = buildRegistryEmbed(data, newFilter);
+          await interaction.editReply({ embeds: [embed], components });
+        }
+
+        // --- Registry CSV Export ---
+        if (interaction.customId.startsWith("registry_export_")) {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+          }
+
+          await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+          const filter = interaction.customId.replace("registry_export_", "");
+          const csv = await db.exportTicketsCSV(interaction.guildId, filter);
+
+          const buffer = Buffer.from(csv, "utf-8");
+          const filename = `tickets_export_${filter}_${Date.now()}.csv`;
+          const attachment = new AttachmentBuilder(buffer, { name: filename });
+
+          await interaction.editReply({
+            content: `📥 **Ticket Export Complete**\nFilter: ${filter}\nRows: ${csv.split("\n").length - 1}`,
+            files: [attachment]
+          });
+        }
       }
 
       if (interaction.isModalSubmit() && interaction.customId === 'ticket_modal') {
@@ -772,7 +924,11 @@ async function startBot(token, clientId, isMaster = false) {
         await interaction.editReply(`🎫 Ticket created: <#${ticket.id}>`);
 
         await ticket.sendTyping();
-        await db.createTicket(ticket.id, guild.id, member.id); // Track ticket in DB
+
+        // Generate AI topic summary and sentiment
+        const { summary, sentiment } = await generateTicketSummary(issue);
+        await db.createTicket(ticket.id, guild.id, member.id, summary, sentiment);
+
         const answer = await getAnswerFromKnowledgeBase(issue, [], cfg, guild.id);
         await sendSmart(ticket, `**${bot.user.username}:** ${answer}`);
         await db.addMessage(ticket.id, "user", issue, member.id, member.user.tag);
@@ -1607,6 +1763,32 @@ async function startBot(token, clientId, isMaster = false) {
             .setTimestamp();
 
           await interaction.editReply({ embeds: [embed] });
+        }
+
+        if (commandName === "tickets") {
+          const subcommand = interaction.options.getSubcommand();
+
+          if (subcommand === "list") {
+            const member = interaction.member;
+            const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+            const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+            if (!isAdmin && !isMod) {
+              return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            }
+
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+            const filter = interaction.options.getString("filter") || "all";
+            const data = await db.getAllTicketsForRegistry(interaction.guildId, filter, 0);
+
+            if (data.total === 0) {
+              return interaction.editReply({ content: "📭 No tickets found in this server." });
+            }
+
+            const { embed, components } = buildRegistryEmbed(data, filter);
+            await interaction.editReply({ embeds: [embed], components });
+          }
         }
 
         if (commandName === "check-usage") {

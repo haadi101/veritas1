@@ -72,8 +72,19 @@ try {
 
 console.log("✅ SQLite Database initialized.");
 
+// Migration: Add topic_summary and sentiment columns for ticket registry
+try {
+    db.exec(`ALTER TABLE tickets ADD COLUMN topic_summary TEXT`);
+    db.exec(`ALTER TABLE tickets ADD COLUMN sentiment TEXT DEFAULT 'neutral'`);
+    console.log("✅ Database migrated: Added topic_summary and sentiment columns.");
+} catch (err) {
+    if (!err.message.includes('duplicate column name')) {
+        console.error("⚠️ Migration warning:", err.message);
+    }
+}
+
 // --- Prepared Statements (Optimization) ---
-const insertTicket = db.prepare('INSERT OR IGNORE INTO tickets (channel_id, guild_id, user_id, locked, created_at) VALUES (?, ?, ?, ?, ?)');
+const insertTicket = db.prepare('INSERT OR IGNORE INTO tickets (channel_id, guild_id, user_id, locked, created_at, topic_summary, sentiment) VALUES (?, ?, ?, ?, ?, ?, ?)');
 const updateTicketLock = db.prepare('UPDATE tickets SET locked = ? WHERE channel_id = ?');
 const getTicketStmt = db.prepare('SELECT * FROM tickets WHERE channel_id = ?');
 const softDeleteStmt = db.prepare('UPDATE tickets SET closed_at = ? WHERE channel_id = ?');
@@ -106,16 +117,21 @@ const setMetaStmt = db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES 
 
 // --- API ---
 
-export async function createTicket(channelId, guildId, userId) {
-    insertTicket.run(channelId, guildId, userId, 0, new Date().toISOString());
+export async function createTicket(channelId, guildId, userId, topicSummary = null, sentiment = 'neutral') {
+    insertTicket.run(channelId, guildId, userId, 0, new Date().toISOString(), topicSummary, sentiment);
     await incrementMetric(guildId, 'tickets', userId);
+}
+
+export async function updateTicketSummary(channelId, topicSummary, sentiment = 'neutral') {
+    db.prepare('UPDATE tickets SET topic_summary = ?, sentiment = ? WHERE channel_id = ?')
+        .run(topicSummary, sentiment, channelId);
 }
 
 export async function setTicketLock(channelId, isLocked) {
     const info = updateTicketLock.run(isLocked ? 1 : 0, channelId);
     if (info.changes === 0) {
         // Create if missing (fallback)
-        insertTicket.run(channelId, 'unknown', 'unknown', isLocked ? 1 : 0, new Date().toISOString());
+        insertTicket.run(channelId, 'unknown', 'unknown', isLocked ? 1 : 0, new Date().toISOString(), null, 'neutral');
     }
 }
 
@@ -390,6 +406,93 @@ export async function searchByUser(guildId, userId, limit = 10) {
     `;
 
     return db.prepare(sql).all(guildId, userId, limit);
+}
+
+// --- Ticket Registry (for /tickets list) ---
+
+const REGISTRY_PAGE_SIZE = 10;
+
+export async function getAllTicketsForRegistry(guildId, filter = 'all', page = 0) {
+    let whereClause = 'WHERE t.guild_id = ?';
+    const params = [guildId];
+
+    if (filter === 'open') {
+        whereClause += ' AND t.closed_at IS NULL';
+    } else if (filter === 'closed') {
+        whereClause += ' AND t.closed_at IS NOT NULL';
+    }
+
+    // Get total count
+    const countSql = `SELECT COUNT(*) as total FROM tickets t ${whereClause}`;
+    const { total } = db.prepare(countSql).get(...params);
+
+    // Get page of tickets
+    const offset = page * REGISTRY_PAGE_SIZE;
+    const sql = `
+        SELECT 
+            t.channel_id,
+            t.user_id,
+            t.created_at,
+            t.closed_at,
+            t.locked,
+            t.topic_summary,
+            t.sentiment,
+            (SELECT COUNT(*) FROM messages WHERE channel_id = t.channel_id) as message_count
+        FROM tickets t
+        ${whereClause}
+        ORDER BY t.created_at DESC
+        LIMIT ? OFFSET ?
+    `;
+
+    const tickets = db.prepare(sql).all(...params, REGISTRY_PAGE_SIZE, offset);
+
+    return {
+        tickets,
+        total,
+        page,
+        totalPages: Math.ceil(total / REGISTRY_PAGE_SIZE),
+        pageSize: REGISTRY_PAGE_SIZE
+    };
+}
+
+export async function exportTicketsCSV(guildId, filter = 'all') {
+    let whereClause = 'WHERE t.guild_id = ?';
+    const params = [guildId];
+
+    if (filter === 'open') {
+        whereClause += ' AND t.closed_at IS NULL';
+    } else if (filter === 'closed') {
+        whereClause += ' AND t.closed_at IS NOT NULL';
+    }
+
+    const sql = `
+        SELECT 
+            t.channel_id,
+            t.user_id,
+            t.created_at,
+            t.closed_at,
+            t.locked,
+            t.topic_summary,
+            t.sentiment,
+            (SELECT COUNT(*) FROM messages WHERE channel_id = t.channel_id) as message_count,
+            (SELECT content FROM messages WHERE channel_id = t.channel_id AND role = 'user' ORDER BY timestamp ASC LIMIT 1) as first_message
+        FROM tickets t
+        ${whereClause}
+        ORDER BY t.created_at DESC
+    `;
+
+    const tickets = db.prepare(sql).all(...params);
+
+    // Generate CSV
+    const header = 'Channel ID,User ID,Created,Closed,Status,Topic,Sentiment,Messages,First Message\n';
+    const rows = tickets.map(t => {
+        const status = t.closed_at ? 'Closed' : (t.locked ? 'Escalated' : 'Open');
+        const firstMsg = (t.first_message || '').replace(/"/g, '""').replace(/\n/g, ' ').slice(0, 100);
+        const topic = (t.topic_summary || 'No summary').replace(/"/g, '""');
+        return `"${t.channel_id}","${t.user_id}","${t.created_at}","${t.closed_at || ''}","${status}","${topic}","${t.sentiment || 'neutral'}","${t.message_count}","${firstMsg}"`;
+    }).join('\n');
+
+    return header + rows;
 }
 
 // --- Auto-Archiver (Optional for SQLite, but good for hygiene) ---
