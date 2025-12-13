@@ -465,6 +465,54 @@ export async function exportTicketsCSV(guildId, filter = 'all') {
         whereClause += ' AND t.closed_at IS NOT NULL';
     }
 
+    // Get all tickets with their messages (one row per message)
+    const sql = `
+        SELECT 
+            t.channel_id,
+            t.user_id as ticket_owner,
+            t.created_at as ticket_created,
+            t.closed_at as ticket_closed,
+            t.locked,
+            t.topic_summary,
+            t.sentiment,
+            m.role as message_role,
+            m.username as message_author,
+            m.content as message_content,
+            m.timestamp as message_time
+        FROM tickets t
+        LEFT JOIN messages m ON t.channel_id = m.channel_id
+        ${whereClause}
+        ORDER BY t.created_at DESC, m.timestamp ASC
+    `;
+
+    const rows = db.prepare(sql).all(...params);
+
+    // Generate CSV with all messages
+    const header = 'Ticket ID,Ticket Owner,Ticket Created,Ticket Closed,Status,Topic,Sentiment,Message Role,Message Author,Message Time,Message Content\n';
+
+    const csvRows = rows.map(r => {
+        const status = r.ticket_closed ? 'Closed' : (r.locked ? 'Escalated' : 'Open');
+        const topic = (r.topic_summary || 'No summary').replace(/"/g, '""');
+        const content = (r.message_content || '').replace(/"/g, '""').replace(/\n/g, ' ');
+        const author = (r.message_author || 'Unknown').replace(/"/g, '""');
+
+        return `"${r.channel_id}","${r.ticket_owner}","${r.ticket_created}","${r.ticket_closed || ''}","${status}","${topic}","${r.sentiment || 'neutral'}","${r.message_role || ''}","${author}","${r.message_time || ''}","${content}"`;
+    }).join('\n');
+
+    return header + csvRows;
+}
+
+// Export summary-only version (one row per ticket)
+export async function exportTicketsSummaryCSV(guildId, filter = 'all') {
+    let whereClause = 'WHERE t.guild_id = ?';
+    const params = [guildId];
+
+    if (filter === 'open') {
+        whereClause += ' AND t.closed_at IS NULL';
+    } else if (filter === 'closed') {
+        whereClause += ' AND t.closed_at IS NOT NULL';
+    }
+
     const sql = `
         SELECT 
             t.channel_id,
@@ -475,7 +523,7 @@ export async function exportTicketsCSV(guildId, filter = 'all') {
             t.topic_summary,
             t.sentiment,
             (SELECT COUNT(*) FROM messages WHERE channel_id = t.channel_id) as message_count,
-            (SELECT content FROM messages WHERE channel_id = t.channel_id AND role = 'user' ORDER BY timestamp ASC LIMIT 1) as first_message
+            (SELECT GROUP_CONCAT(role || ': ' || SUBSTR(content, 1, 100), ' | ') FROM messages WHERE channel_id = t.channel_id ORDER BY timestamp LIMIT 5) as conversation_preview
         FROM tickets t
         ${whereClause}
         ORDER BY t.created_at DESC
@@ -483,13 +531,12 @@ export async function exportTicketsCSV(guildId, filter = 'all') {
 
     const tickets = db.prepare(sql).all(...params);
 
-    // Generate CSV
-    const header = 'Channel ID,User ID,Created,Closed,Status,Topic,Sentiment,Messages,First Message\n';
+    const header = 'Channel ID,User ID,Created,Closed,Status,Topic,Sentiment,Messages,Conversation Preview\n';
     const rows = tickets.map(t => {
         const status = t.closed_at ? 'Closed' : (t.locked ? 'Escalated' : 'Open');
-        const firstMsg = (t.first_message || '').replace(/"/g, '""').replace(/\n/g, ' ').slice(0, 100);
+        const preview = (t.conversation_preview || '').replace(/"/g, '""').replace(/\n/g, ' ').slice(0, 500);
         const topic = (t.topic_summary || 'No summary').replace(/"/g, '""');
-        return `"${t.channel_id}","${t.user_id}","${t.created_at}","${t.closed_at || ''}","${status}","${topic}","${t.sentiment || 'neutral'}","${t.message_count}","${firstMsg}"`;
+        return `"${t.channel_id}","${t.user_id}","${t.created_at}","${t.closed_at || ''}","${status}","${topic}","${t.sentiment || 'neutral'}","${t.message_count}","${preview}"`;
     }).join('\n');
 
     return header + rows;
