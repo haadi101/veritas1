@@ -194,6 +194,82 @@ function isTicketChannel(channel) {
   return isTicketName; // Works for both channels and threads
 }
 
+// --- Pagination Helper for Open Tickets ---
+const TICKETS_PER_PAGE = 10;
+
+function buildTicketPageEmbed(tickets, page) {
+  const totalPages = Math.ceil(tickets.length / TICKETS_PER_PAGE);
+  const currentPage = Math.max(0, Math.min(page, totalPages - 1));
+  const start = currentPage * TICKETS_PER_PAGE;
+  const end = start + TICKETS_PER_PAGE;
+  const pageTickets = tickets.slice(start, end);
+
+  // Format age nicely
+  const formatAge = (ms) => {
+    const mins = Math.floor(ms / 60000);
+    const hours = Math.floor(mins / 60);
+    const days = Math.floor(hours / 24);
+    if (days > 0) return `${days}d ${hours % 24}h`;
+    if (hours > 0) return `${hours}h ${mins % 60}m`;
+    return `${mins}m`;
+  };
+
+  // Build ticket list
+  let description = "";
+  let count = start;
+  for (const t of pageTickets) {
+    count++;
+    const age = formatAge(t.ageMs);
+    const status = t.isLocked ? "🔴 ESCALATED" : "🟢 AI Active";
+    const ageWarning = t.ageMs > 24 * 60 * 60 * 1000 ? "⚠️" : "";
+
+    description += `**${count}.** <#${t.channelId}> ${ageWarning}\n`;
+    description += `   ├ Status: ${status}\n`;
+    description += `   ├ Age: ${age} • Messages: ${t.messageCount}\n`;
+    if (t.lastMessage) {
+      description += `   └ Last: "${t.lastMessage.slice(0, 50)}..."\n`;
+    }
+    description += "\n";
+  }
+
+  const escalatedCount = tickets.filter(t => t.isLocked).length;
+  const activeCount = tickets.length - escalatedCount;
+
+  const embed = new EmbedBuilder()
+    .setTitle("🎫 Open Tickets Dashboard")
+    .setDescription(description.slice(0, 4000))
+    .setColor(escalatedCount > 0 ? 0xFF6B6B : 0x5865F2)
+    .addFields(
+      { name: "📊 Summary", value: `**${tickets.length}** total • **${activeCount}** AI active • **${escalatedCount}** escalated`, inline: false }
+    )
+    .setFooter({ text: `Page ${currentPage + 1} of ${totalPages} • Showing ${start + 1}-${Math.min(end, tickets.length)} of ${tickets.length} tickets` })
+    .setTimestamp();
+
+  // Build navigation buttons
+  const components = [];
+  if (totalPages > 1) {
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`tickets_page_${currentPage - 1}`)
+        .setLabel("◀️ Prev")
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(currentPage === 0),
+      new ButtonBuilder()
+        .setCustomId("tickets_page_refresh")
+        .setLabel("🔄 Refresh")
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId(`tickets_page_${currentPage + 1}`)
+        .setLabel("Next ▶️")
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(currentPage >= totalPages - 1)
+    );
+    components.push(row);
+  }
+
+  return { embed, components };
+}
+
 /* ---------------------------- COMMANDS DEFINITION ---------------------------- */
 const commands = [
   new SlashCommandBuilder().setName("update-knowledge").setDescription("Reload the knowledge base (Admin/Mod)"),
@@ -605,6 +681,40 @@ async function startBot(token, clientId, isMaster = false) {
           if (welcomeMsg) {
             await welcomeMsg.edit({ components: [row] });
           }
+        }
+
+        // --- Pagination Buttons for /open-tickets ---
+        if (interaction.customId.startsWith("tickets_page_")) {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+          }
+
+          await interaction.deferUpdate();
+
+          // Re-fetch tickets for fresh data
+          const tickets = await db.getOpenTickets(interaction.guildId);
+
+          if (tickets.length === 0) {
+            return interaction.editReply({ content: "✅ **No open tickets!** All caught up.", embeds: [], components: [] });
+          }
+
+          // Parse page from customId
+          let page = 0;
+          if (interaction.customId === "tickets_page_refresh") {
+            // Get current page from footer
+            const footer = interaction.message.embeds[0]?.footer?.text || "";
+            const match = footer.match(/Page (\d+)/);
+            page = match ? parseInt(match[1]) - 1 : 0;
+          } else {
+            page = parseInt(interaction.customId.replace("tickets_page_", ""));
+          }
+
+          const { embed, components } = buildTicketPageEmbed(tickets, page);
+          await interaction.editReply({ embeds: [embed], components });
         }
       }
 
@@ -1326,48 +1436,9 @@ async function startBot(token, clientId, isMaster = false) {
             return interaction.editReply({ content: "✅ **No open tickets!** All caught up." });
           }
 
-          // Format age nicely
-          const formatAge = (ms) => {
-            const mins = Math.floor(ms / 60000);
-            const hours = Math.floor(mins / 60);
-            const days = Math.floor(hours / 24);
-            if (days > 0) return `${days}d ${hours % 24}h`;
-            if (hours > 0) return `${hours}h ${mins % 60}m`;
-            return `${mins}m`;
-          };
-
-          // Build ticket list
-          let description = "";
-          let count = 0;
-          for (const t of tickets.slice(0, 15)) { // Limit to 15 to avoid embed limits
-            count++;
-            const age = formatAge(t.ageMs);
-            const status = t.isLocked ? "🔴 ESCALATED" : "🟢 AI Active";
-            const ageWarning = t.ageMs > 24 * 60 * 60 * 1000 ? "⚠️" : ""; // Warning if > 24h
-
-            description += `**${count}.** <#${t.channelId}> ${ageWarning}\n`;
-            description += `   ├ Status: ${status}\n`;
-            description += `   ├ Age: ${age} • Messages: ${t.messageCount}\n`;
-            if (t.lastMessage) {
-              description += `   └ Last: "${t.lastMessage.slice(0, 50)}..."\n`;
-            }
-            description += "\n";
-          }
-
-          const escalatedCount = tickets.filter(t => t.isLocked).length;
-          const activeCount = tickets.length - escalatedCount;
-
-          const embed = new EmbedBuilder()
-            .setTitle("🎫 Open Tickets Dashboard")
-            .setDescription(description.slice(0, 4000))
-            .setColor(escalatedCount > 0 ? 0xFF6B6B : 0x5865F2)
-            .addFields(
-              { name: "📊 Summary", value: `**${tickets.length}** total • **${activeCount}** AI active • **${escalatedCount}** escalated`, inline: false }
-            )
-            .setFooter({ text: tickets.length > 15 ? `Showing 15 of ${tickets.length} tickets` : `${tickets.length} tickets` })
-            .setTimestamp();
-
-          await interaction.editReply({ embeds: [embed] });
+          // Build paginated response
+          const { embed, components } = buildTicketPageEmbed(tickets, 0);
+          await interaction.editReply({ embeds: [embed], components });
         }
 
         if (commandName === "escalated") {
