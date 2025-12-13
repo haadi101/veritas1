@@ -304,6 +304,94 @@ export async function getUserStats(guildId, userId) {
     };
 }
 
+// --- Transcript Search ---
+
+export async function searchTranscripts(guildId, query, options = {}) {
+    const { limit = 10, userId = null, dateFrom = null, dateTo = null } = options;
+
+    // Build the search query with optional filters
+    let sql = `
+        SELECT 
+            m.channel_id,
+            m.content,
+            m.role,
+            m.username,
+            m.user_id,
+            m.timestamp,
+            t.created_at as ticket_created,
+            t.closed_at as ticket_closed,
+            t.user_id as ticket_owner
+        FROM messages m
+        LEFT JOIN tickets t ON m.channel_id = t.channel_id
+        WHERE t.guild_id = ?
+        AND m.content LIKE ?
+    `;
+
+    const params = [guildId, `%${query}%`];
+
+    if (userId) {
+        sql += ` AND (m.user_id = ? OR t.user_id = ?)`;
+        params.push(userId, userId);
+    }
+
+    if (dateFrom) {
+        sql += ` AND m.timestamp >= ?`;
+        params.push(dateFrom);
+    }
+
+    if (dateTo) {
+        sql += ` AND m.timestamp <= ?`;
+        params.push(dateTo);
+    }
+
+    sql += ` ORDER BY m.timestamp DESC LIMIT ?`;
+    params.push(limit * 3); // Get more results to group by ticket
+
+    const results = db.prepare(sql).all(...params);
+
+    // Group results by channel (ticket)
+    const grouped = {};
+    for (const row of results) {
+        if (!grouped[row.channel_id]) {
+            grouped[row.channel_id] = {
+                channelId: row.channel_id,
+                ticketOwner: row.ticket_owner,
+                createdAt: row.ticket_created,
+                closedAt: row.ticket_closed,
+                matches: []
+            };
+        }
+        grouped[row.channel_id].matches.push({
+            content: row.content,
+            role: row.role,
+            username: row.username,
+            userId: row.user_id,
+            timestamp: row.timestamp
+        });
+    }
+
+    // Return top N tickets with their matches
+    return Object.values(grouped).slice(0, limit);
+}
+
+// Search by user - find all tickets and messages from a specific user
+export async function searchByUser(guildId, userId, limit = 10) {
+    const sql = `
+        SELECT 
+            t.channel_id,
+            t.created_at,
+            t.closed_at,
+            (SELECT content FROM messages WHERE channel_id = t.channel_id AND role = 'user' ORDER BY timestamp ASC LIMIT 1) as first_message,
+            (SELECT COUNT(*) FROM messages WHERE channel_id = t.channel_id) as message_count
+        FROM tickets t
+        WHERE t.guild_id = ? AND t.user_id = ?
+        ORDER BY t.created_at DESC
+        LIMIT ?
+    `;
+
+    return db.prepare(sql).all(guildId, userId, limit);
+}
+
 // --- Auto-Archiver (Optional for SQLite, but good for hygiene) ---
 // Runs every hour instead of 5 seconds
 setInterval(() => {

@@ -333,6 +333,11 @@ const commands = [
     .addBooleanOption(o => o.setName("global").setDescription("Clear global commands too").setRequired(false)),
   new SlashCommandBuilder().setName("open-tickets").setDescription("View all open tickets (Mod/Admin)"),
   new SlashCommandBuilder().setName("escalated").setDescription("View escalated tickets needing human help (Mod/Admin)"),
+  new SlashCommandBuilder().setName("search-transcripts").setDescription("Search through past ticket conversations (Mod/Admin)")
+    .addStringOption(o => o.setName("query").setDescription("Search term to find in conversations").setRequired(true))
+    .addUserOption(o => o.setName("user").setDescription("Filter by user (optional)").setRequired(false)),
+  new SlashCommandBuilder().setName("user-history").setDescription("View all tickets from a user (Mod/Admin)")
+    .addUserOption(o => o.setName("user").setDescription("The user to search").setRequired(true)),
 ];
 
 async function refreshCommands(token, clientId, isMaster = false, guildId = null) {
@@ -1500,6 +1505,105 @@ async function startBot(token, clientId, isMaster = false) {
               { name: "💡 Tip", value: "Click the channel link to jump directly to the ticket", inline: false }
             )
             .setFooter({ text: "Sorted by age (oldest first)" })
+            .setTimestamp();
+
+          await interaction.editReply({ embeds: [embed] });
+        }
+
+        if (commandName === "search-transcripts") {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+          }
+
+          await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+          const query = interaction.options.getString("query");
+          const filterUser = interaction.options.getUser("user");
+
+          if (query.length < 3) {
+            return interaction.editReply({ content: "⚠️ Search query must be at least 3 characters." });
+          }
+
+          const results = await db.searchTranscripts(interaction.guildId, query, {
+            limit: 10,
+            userId: filterUser?.id || null
+          });
+
+          if (results.length === 0) {
+            return interaction.editReply({ content: `🔍 No results found for: **"${query}"**` });
+          }
+
+          // Build results embed
+          let description = `🔍 **Search Results for:** "${query}"\n`;
+          if (filterUser) description += `👤 **Filtered by:** ${filterUser.username}\n`;
+          description += `\n`;
+
+          for (const ticket of results) {
+            const status = ticket.closedAt ? "🔒 Closed" : "🟢 Open";
+            const date = new Date(ticket.createdAt).toLocaleDateString();
+
+            description += `**📁 Ticket** <#${ticket.channelId}> ${status}\n`;
+            description += `   📅 Created: ${date}\n`;
+
+            // Show first matching message as preview
+            const firstMatch = ticket.matches[0];
+            if (firstMatch) {
+              const preview = firstMatch.content.slice(0, 100).replace(/\n/g, " ");
+              description += `   💬 Match: "${preview}..."\n`;
+              description += `   👤 By: ${firstMatch.username || "Unknown"}\n`;
+            }
+            description += "\n";
+          }
+
+          const embed = new EmbedBuilder()
+            .setTitle("📚 Transcript Search")
+            .setDescription(description.slice(0, 4000))
+            .setColor(0x5865F2)
+            .setFooter({ text: `Found ${results.length} tickets with matches` })
+            .setTimestamp();
+
+          await interaction.editReply({ embeds: [embed] });
+        }
+
+        if (commandName === "user-history") {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "⛔ **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+          }
+
+          await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+          const targetUser = interaction.options.getUser("user");
+          const tickets = await db.searchByUser(interaction.guildId, targetUser.id, 15);
+
+          if (tickets.length === 0) {
+            return interaction.editReply({ content: `📭 No ticket history found for ${targetUser.username}` });
+          }
+
+          let description = "";
+          for (const t of tickets) {
+            const status = t.closed_at ? "🔒" : "🟢";
+            const date = new Date(t.created_at).toLocaleDateString();
+            const preview = t.first_message ? t.first_message.slice(0, 60).replace(/\n/g, " ") : "No message";
+
+            description += `${status} <#${t.channel_id}> • ${date}\n`;
+            description += `   📝 "${preview}..."\n`;
+            description += `   💬 ${t.message_count} messages\n\n`;
+          }
+
+          const embed = new EmbedBuilder()
+            .setTitle(`📋 Ticket History: ${targetUser.username}`)
+            .setThumbnail(targetUser.displayAvatarURL())
+            .setDescription(description.slice(0, 4000))
+            .setColor(0x5865F2)
+            .setFooter({ text: `${tickets.length} tickets found` })
             .setTimestamp();
 
           await interaction.editReply({ embeds: [embed] });
