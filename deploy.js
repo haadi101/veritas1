@@ -1174,6 +1174,60 @@ async function startBot(token, clientId, isMaster = false) {
             await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
           }
 
+          if (commandName === "clear-commands") {
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+            const targetGuildId = interaction.options.getString("server_id") || interaction.guildId;
+            const clearGlobal = interaction.options.getBoolean("global") || false;
+
+            const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
+
+            let report = "**Command Cleanup Report**\n\n";
+
+            try {
+              // Clear guild-specific commands
+              const guildCommands = await rest.get(
+                Routes.applicationGuildCommands(process.env.CLIENT_ID, targetGuildId)
+              );
+
+              if (guildCommands.length > 0) {
+                await rest.put(
+                  Routes.applicationGuildCommands(process.env.CLIENT_ID, targetGuildId),
+                  { body: [] }
+                );
+                report += `✅ Cleared **${guildCommands.length}** guild commands from \`${targetGuildId}\`\n`;
+              } else {
+                report += `- No guild commands found in \`${targetGuildId}\`\n`;
+              }
+
+              // Clear global commands if requested
+              if (clearGlobal) {
+                const globalCommands = await rest.get(
+                  Routes.applicationCommands(process.env.CLIENT_ID)
+                );
+
+                if (globalCommands.length > 0) {
+                  await rest.put(
+                    Routes.applicationCommands(process.env.CLIENT_ID),
+                    { body: [] }
+                  );
+                  report += `✅ Cleared **${globalCommands.length}** global commands\n`;
+                } else {
+                  report += `- No global commands found\n`;
+                }
+              }
+
+              report += `\n**Next Steps:**\n`;
+              report += `1. Restart the bot to re-register commands\n`;
+              report += `2. Wait 1-2 minutes for Discord to update\n`;
+              report += `3. Commands will appear once (not duplicated)`;
+
+              await interaction.editReply({ content: report });
+            } catch (err) {
+              await interaction.editReply({ content: `[X] Error clearing commands: ${err.message}` });
+            }
+          }
+
           if (commandName === "suspend-client") {
             const guildId = interaction.options.getString("server_id", true);
             const reason = interaction.options.getString("reason") || "Payment overdue";
