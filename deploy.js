@@ -270,6 +270,67 @@ function buildTicketPageEmbed(tickets, page) {
   return { embed, components };
 }
 
+// --- Escalated Tickets Paginated Embed Builder ---
+function buildEscalatedPageEmbed(tickets, currentPage = 0) {
+  const PAGE_SIZE = 10;
+  const totalPages = Math.max(1, Math.ceil(tickets.length / PAGE_SIZE));
+  const page = Math.min(currentPage, totalPages - 1);
+  const start = page * PAGE_SIZE;
+  const pageTickets = tickets.slice(start, start + PAGE_SIZE);
+
+  const formatAge = (ms) => {
+    const mins = Math.floor(ms / 60000);
+    const hours = Math.floor(mins / 60);
+    const days = Math.floor(hours / 24);
+    if (days > 0) return `${days}d ${hours % 24}h`;
+    if (hours > 0) return `${hours}h ${mins % 60}m`;
+    return `${mins}m`;
+  };
+
+  let description = `**[!] ${tickets.length} tickets need human attention:**\n\n`;
+
+  pageTickets.forEach((t, i) => {
+    const age = formatAge(t.ageMs);
+    const urgency = t.ageMs > 60 * 60 * 1000 ? "[!]" : "⏰";
+    const topic = t.topicSummary ? `"${t.topicSummary}"` : "";
+
+    description += `${urgency} **#${start + i + 1}** <#${t.channelId}>\n`;
+    description += `   Waiting: **${age}** | User: <@${t.userId}>\n`;
+    if (topic) description += `   Topic: ${topic}\n`;
+    description += "\n";
+  });
+
+  const embed = new EmbedBuilder()
+    .setTitle("[!] Escalated Tickets Queue")
+    .setDescription(description.slice(0, 4000))
+    .setColor(0xFF0000)
+    .setFooter({ text: `Page ${page + 1} of ${totalPages} | ${tickets.length} total | Sorted oldest first` })
+    .setTimestamp();
+
+  const components = [];
+  if (totalPages > 1) {
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`escalated_page_${page - 1}`)
+        .setLabel("◀ Previous")
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(page === 0),
+      new ButtonBuilder()
+        .setCustomId("escalated_page_refresh")
+        .setLabel("Refresh")
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId(`escalated_page_${page + 1}`)
+        .setLabel("Next ▶")
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(page >= totalPages - 1)
+    );
+    components.push(row);
+  }
+
+  return { embed, components };
+}
+
 // --- Ticket Registry Embed Builder ---
 function buildRegistryEmbed(data, filter = 'all') {
   const { tickets, total, page, totalPages } = data;
@@ -806,6 +867,37 @@ async function startBot(token, clientId, isMaster = false) {
           }
 
           const { embed, components } = buildTicketPageEmbed(tickets, page);
+          await interaction.editReply({ embeds: [embed], components });
+        }
+
+        // --- Escalated Pagination Buttons ---
+        if (interaction.customId.startsWith("escalated_page_")) {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+          }
+
+          await interaction.deferUpdate();
+
+          const tickets = await db.getEscalatedTickets(interaction.guildId);
+
+          if (tickets.length === 0) {
+            return interaction.editReply({ content: "✅ **No escalated tickets!** All caught up.", embeds: [], components: [] });
+          }
+
+          let page = 0;
+          if (interaction.customId === "escalated_page_refresh") {
+            const footer = interaction.message.embeds[0]?.footer?.text || "";
+            const match = footer.match(/Page (\d+)/);
+            page = match ? parseInt(match[1]) - 1 : 0;
+          } else {
+            page = parseInt(interaction.customId.replace("escalated_page_", ""));
+          }
+
+          const { embed, components } = buildEscalatedPageEmbed(tickets, page);
           await interaction.editReply({ embeds: [embed], components });
         }
 
@@ -1678,46 +1770,8 @@ async function startBot(token, clientId, isMaster = false) {
             return interaction.editReply({ embeds: [embed] });
           }
 
-          // Format age nicely
-          const formatAge = (ms) => {
-            const mins = Math.floor(ms / 60000);
-            const hours = Math.floor(mins / 60);
-            const days = Math.floor(hours / 24);
-            if (days > 0) return `${days}d ${hours % 24}h`;
-            if (hours > 0) return `${hours}h ${mins % 60}m`;
-            return `${mins}m`;
-          };
-
-          // Build urgent ticket list (oldest first)
-          let description = "**[!] These tickets need human attention:**\n\n";
-          let count = 0;
-          for (const t of tickets.slice(0, 10)) {
-            count++;
-            const age = formatAge(t.ageMs);
-            const urgency = t.ageMs > 60 * 60 * 1000 ? "[!]" : "⏰"; // Fire if > 1 hour
-
-            description += `${urgency} **#${count}** <#${t.channelId}>\n`;
-            description += `   ├ Waiting: **${age}**\n`;
-            description += `   ├ User: <@${t.userId}>\n`;
-            if (t.lastMessage) {
-              description += `   └ Last: "${t.lastMessage.slice(0, 60)}..."\n`;
-            }
-            description += "\n";
-          }
-
-          const embed = new EmbedBuilder()
-            .setTitle("[!] Escalated Tickets Queue")
-            .setDescription(description.slice(0, 4000))
-            .setColor(0xFF0000)
-            .addFields(
-              { name: "[WAIT] Oldest Ticket", value: formatAge(tickets[0].ageMs), inline: true },
-              { name: "[STATS] Total Waiting", value: `${tickets.length}`, inline: true },
-              { name: "[TIP] Tip", value: "Click the channel link to jump directly to the ticket", inline: false }
-            )
-            .setFooter({ text: "Sorted by age (oldest first)" })
-            .setTimestamp();
-
-          await interaction.editReply({ embeds: [embed] });
+          const { embed, components } = buildEscalatedPageEmbed(tickets, 0);
+          await interaction.editReply({ embeds: [embed], components });
         }
 
         if (commandName === "search-transcripts") {
