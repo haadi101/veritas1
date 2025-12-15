@@ -331,6 +331,86 @@ function buildEscalatedPageEmbed(tickets, currentPage = 0) {
   return { embed, components };
 }
 
+// --- Clients List Paginated Embed Builder ---
+function buildClientsPageEmbed(workspaceEntries, clients, getUsage, projectConfig, currentPage = 0) {
+  const PAGE_SIZE = 5;
+  const totalPages = Math.max(1, Math.ceil(workspaceEntries.length / PAGE_SIZE));
+  const page = Math.min(currentPage, totalPages - 1);
+  const start = page * PAGE_SIZE;
+  const pageClients = workspaceEntries.slice(start, start + PAGE_SIZE);
+
+  let description = "";
+
+  for (const [gid, ws] of pageClients) {
+    const usage = getUsage(gid);
+    const limit = ws.monthlyLimit ?? projectConfig.limits.monthly;
+    const percentage = Math.round((usage / limit) * 100);
+
+    let guildName = "Unknown Server";
+    let botName = "Unknown Bot";
+    let onlineStatus = "🔴 Offline";
+
+    const botClient = Array.from(clients.values()).find(c => c.guilds.cache.has(gid));
+    if (botClient) {
+      const guild = botClient.guilds.cache.get(gid);
+      if (guild) {
+        guildName = guild.name;
+        botName = guild.members.me?.displayName || botClient.user.username;
+        onlineStatus = "🟢 Online";
+      }
+    }
+
+    const statusEmoji = ws.suspended ? "🔴 SUSPENDED" : onlineStatus;
+    const hasToken = ws.token ? "✅" : "[X]";
+
+    description += `**${botName}** ${statusEmoji}\n`;
+    description += `├ Server: ${guildName}\n`;
+    description += `├ ID: \`${gid}\`\n`;
+    description += `├ Usage: ${usage}/${limit} (${percentage}%)\n`;
+    description += `├ Token: ${hasToken}\n`;
+    if (ws.suspended) {
+      description += `└ Reason: ${ws.suspensionReason || "Not specified"}\n`;
+    } else {
+      description += `└ Project: ${ws.projectName || "Default"}\n`;
+    }
+    description += "\n";
+  }
+
+  if (pageClients.length === 0) {
+    description = "_No client bots configured._";
+  }
+
+  const embed = new EmbedBuilder()
+    .setTitle("[STATS] Active Bots & Servers")
+    .setDescription(description.slice(0, 4000))
+    .setColor(0x5865F2)
+    .setFooter({ text: `Page ${page + 1} of ${totalPages} | ${workspaceEntries.length} total clients` })
+    .setTimestamp();
+
+  const components = [];
+  if (totalPages > 1) {
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`clients_page_${page - 1}`)
+        .setLabel("◀ Previous")
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(page === 0),
+      new ButtonBuilder()
+        .setCustomId("clients_page_refresh")
+        .setLabel("Refresh")
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId(`clients_page_${page + 1}`)
+        .setLabel("Next ▶")
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(page >= totalPages - 1)
+    );
+    components.push(row);
+  }
+
+  return { embed, components };
+}
+
 // --- Ticket Registry Embed Builder ---
 function buildRegistryEmbed(data, filter = 'all') {
   const { tickets, total, page, totalPages } = data;
@@ -965,6 +1045,33 @@ async function startBot(token, clientId, isMaster = false) {
             files: [attachment]
           });
         }
+
+        // --- Clients List Pagination Buttons ---
+        if (interaction.customId.startsWith("clients_page_")) {
+          if (interaction.user.id !== OWNER_ID) {
+            return interaction.reply({ content: "[X] **Owner Only**", flags: MessageFlags.Ephemeral });
+          }
+
+          await interaction.deferUpdate();
+
+          const entries = Object.entries(workspaces);
+
+          if (entries.length === 0) {
+            return interaction.editReply({ content: "_No client bots configured._", embeds: [], components: [] });
+          }
+
+          let page = 0;
+          if (interaction.customId === "clients_page_refresh") {
+            const footer = interaction.message.embeds[0]?.footer?.text || "";
+            const match = footer.match(/Page (\d+)/);
+            page = match ? parseInt(match[1]) - 1 : 0;
+          } else {
+            page = parseInt(interaction.customId.replace("clients_page_", ""));
+          }
+
+          const { embed, components } = buildClientsPageEmbed(entries, clients, getUsage, projectConfig, page);
+          await interaction.editReply({ embeds: [embed], components });
+        }
       }
 
       if (interaction.isModalSubmit() && interaction.customId === 'ticket_modal') {
@@ -1048,52 +1155,14 @@ async function startBot(token, clientId, isMaster = false) {
           if (commandName === "list-clients") {
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-            let msg = "[STATS] **Active Bots & Servers**\n\n";
+            const entries = Object.entries(workspaces);
 
-            if (Object.keys(workspaces).length === 0) {
-              msg += "_No client bots configured._";
-            } else {
-              for (const [gid, ws] of Object.entries(workspaces)) {
-                const usage = getUsage(gid);
-                const limit = ws.monthlyLimit ?? projectConfig.limits.monthly;
-                const percentage = Math.round((usage / limit) * 100);
-
-                // Try to get the guild and bot info
-                let guildName = "Unknown Server";
-                let botName = "Unknown Bot";
-                let onlineStatus = "🔴 Offline";
-
-                // Find the bot client for this guild
-                const botClient = Array.from(clients.values()).find(c =>
-                  c.guilds.cache.has(gid)
-                );
-
-                if (botClient) {
-                  const guild = botClient.guilds.cache.get(gid);
-                  if (guild) {
-                    guildName = guild.name;
-                    botName = guild.members.me?.displayName || botClient.user.username;
-                    onlineStatus = "🟢 Online";
-                  }
-                }
-
-                const statusEmoji = ws.suspended ? "🔴 SUSPENDED" : onlineStatus;
-                const hasToken = ws.token ? "✅" : "[X]";
-
-                msg += `**${botName}** ${statusEmoji}\n`;
-                msg += `├ Server: ${guildName} (\`${gid}\`)\n`;
-                msg += `├ Usage: ${usage}/${limit} (${percentage}%)\n`;
-                msg += `├ Token: ${hasToken}\n`;
-                if (ws.suspended) {
-                  msg += `└ Reason: ${ws.suspensionReason || "Not specified"}\n`;
-                } else {
-                  msg += `└ Project: ${ws.projectName || "Default"}\n`;
-                }
-                msg += "\n";
-              }
+            if (entries.length === 0) {
+              return interaction.editReply({ content: "_No client bots configured._" });
             }
 
-            await interaction.editReply({ content: msg.slice(0, 2000) });
+            const { embed, components } = buildClientsPageEmbed(entries, clients, getUsage, projectConfig, 0);
+            await interaction.editReply({ embeds: [embed], components });
           }
 
           if (commandName === "set-limit") {
