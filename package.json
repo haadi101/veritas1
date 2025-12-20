@@ -3,9 +3,9 @@
   "version": "1.0.1",
   "type": "module",
   "description": "AI-powered Discord support bot",
-  "main": "enterprise.js",
+  "main": "deploy.js",
   "scripts": {
-    "start": "node enterprise.js",
+    "start": "node deploy.js",
     "start:sharded": "node manager.js"
   },
   "keywords": [],
