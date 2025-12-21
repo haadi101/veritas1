@@ -810,6 +810,15 @@ async function startBot(token, clientId, isMaster = false) {
   }
 
   bot.on(Events.InteractionCreate, async (interaction) => {
+    const receiveTime = Date.now();
+    const discordTimestamp = interaction.createdTimestamp;
+    const networkLatency = receiveTime - discordTimestamp;
+
+    // Log slow event delivery (indicates event loop blocking)
+    if (networkLatency > 1000) {
+      console.log(`[⚠️ SLOW] Event received ${networkLatency}ms after Discord sent it (${interaction.commandName || interaction.customId || 'unknown'})`);
+    }
+
     try {
       if (!interaction.guildId) return;
       const cfg = getConfig(interaction.guildId);
@@ -1810,7 +1819,17 @@ async function startBot(token, clientId, isMaster = false) {
         }
 
         if (commandName === "ping") {
-          await interaction.reply(`Pong! Latency is ${Date.now() - interaction.createdTimestamp}ms.`);
+          const now = Date.now();
+          const totalLatency = now - interaction.createdTimestamp;
+          const eventLoopDelay = now - receiveTime;
+          const networkDelay = receiveTime - interaction.createdTimestamp;
+
+          await interaction.reply(
+            `🏓 **Pong!**\n` +
+            `• Total: **${totalLatency}ms**\n` +
+            `• Network (Discord → Server): ${networkDelay}ms\n` +
+            `• Processing (Event Loop): ${eventLoopDelay}ms`
+          );
         }
 
         if (commandName === "open-tickets") {
