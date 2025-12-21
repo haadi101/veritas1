@@ -5,7 +5,7 @@
   "description": "AI-powered Discord support bot",
   "main": "deploy.js",
   "scripts": {
-    "start": "node deploy.js",
+    "start": "node --max-old-space-size=768 deploy.js",
     "start:sharded": "node manager.js"
   },
   "keywords": [],
