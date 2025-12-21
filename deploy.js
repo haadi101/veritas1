@@ -101,6 +101,24 @@ async function getCachedRole(guild, roleId) {
   }
 }
 
+// Helper: Safe reply wrapper to handle expired interactions
+async function safeReply(interaction, options) {
+  try {
+    // Check if interaction already handled
+    if (interaction.replied || interaction.deferred) {
+      return await interaction.editReply(options);
+    }
+    return await interaction.reply(options);
+  } catch (error) {
+    // Silently ignore "Unknown interaction" - means Discord already timed out (3s limit)
+    if (error.code === 10062) {
+      console.log(`[⏱️] Interaction expired for ${interaction.commandName || 'button'} (normal if slow response)`);
+      return null;
+    }
+    throw error; // Re-throw other errors
+  }
+}
+
 // Reset rate limit counter every hour
 setInterval(() => {
   if (rateLimitCount > 0) {
@@ -2066,6 +2084,12 @@ async function startBot(token, clientId, isMaster = false) {
         }
       }
     } catch (err) {
+      // Silently ignore "Unknown interaction" errors (code 10062)
+      // These happen when Discord's 3-second timeout expires before bot responds
+      if (err.code === 10062) {
+        console.log(`[⏱️] Interaction expired: ${interaction.commandName || interaction.customId || 'unknown'}`);
+        return;
+      }
       console.error("🔴 Interaction Error:", err);
     }
   });
