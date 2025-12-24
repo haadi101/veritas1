@@ -119,13 +119,45 @@ function limitConcurrency(fn) {
     });
 }
 
+// --- [SHIELD] EXPONENTIAL BACKOFF FOR OPENAI ---
+// Prevents 429 rate limit cascades by waiting between retries
+
+async function withExponentialBackoff(fn, maxRetries = 5, baseDelayMs = 1000) {
+    let lastError;
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+        try {
+            return await fn();
+        } catch (err) {
+            lastError = err;
+            const statusCode = err.status || err.response?.status || err.code;
+
+            // Only retry on rate limit (429) or server errors (5xx)
+            if (statusCode === 429 || (statusCode >= 500 && statusCode < 600)) {
+                const delay = baseDelayMs * Math.pow(2, attempt); // 1s, 2s, 4s, 8s, 16s
+                console.log(`⚠️ OpenAI ${statusCode} - Retrying in ${delay}ms (attempt ${attempt + 1}/${maxRetries})`);
+                await new Promise(r => setTimeout(r, delay));
+            } else {
+                // Non-retryable error, throw immediately
+                throw err;
+            }
+        }
+    }
+    throw lastError;
+}
+
 function getModel(modelName = "gpt-4o-mini") {
     return new ChatOpenAI({
         modelName: modelName,
         temperature: 0.2,
         apiKey: process.env.OPENAI_API_KEY,
-        maxRetries: 10,
+        maxRetries: 3, // Reduced since we handle backoff ourselves
+        timeout: 30000, // 30 second timeout
     });
+}
+
+// Wrapper for model invocations with explicit backoff
+async function invokeWithBackoff(model, messages) {
+    return withExponentialBackoff(() => model.invoke(messages), 5, 1000);
 }
 
 // --- 🎫 TICKET SUMMARY GENERATOR ---
@@ -159,7 +191,7 @@ Sentiment Guide:
 
 Output ONLY valid JSON.`;
 
-        const response = await getModel("gpt-4o-mini").invoke([{ role: "user", content: prompt }]);
+        const response = await invokeWithBackoff(getModel("gpt-4o-mini"), [{ role: "user", content: prompt }]);
         const content = response.content.trim();
 
         const jsonMatch = content.match(/\{[\s\S]*\}/);
@@ -292,7 +324,7 @@ Return a JSON object with the facts you extracted. Example structure:
 Output ONLY valid JSON with real facts from the document, no explanations.`;
 
     try {
-        const response = await getModel("gpt-4o-mini").invoke([{ role: "user", content: prompt }]);
+        const response = await invokeWithBackoff(getModel("gpt-4o-mini"), [{ role: "user", content: prompt }]);
         const content = response.content.trim();
 
         // Extract JSON from response
@@ -785,7 +817,7 @@ ${sample}
 Output ONLY valid JSON, no explanations.`;
 
     try {
-        const response = await getModel("gpt-4o-mini").invoke([{ role: "user", content: prompt }]);
+        const response = await invokeWithBackoff(getModel("gpt-4o-mini"), [{ role: "user", content: prompt }]);
         const content = response.content.trim();
 
         // Extract JSON from response
@@ -888,7 +920,7 @@ ${slangExamples || "None defined"}
   "synonyms": ["Synonym1", "Synonym2", "Synonym3", "Synonym4", "Synonym5"]
 }
 `;
-        const response = await getModel("gpt-4o-mini").invoke([{ role: "user", content: prompt }]);
+        const response = await invokeWithBackoff(getModel("gpt-4o-mini"), [{ role: "user", content: prompt }]);
         const content = response.content.trim();
         const jsonMatch = content.match(/\{.*\}/s);
         if (jsonMatch) {
@@ -1064,7 +1096,7 @@ ${sanitizedQuestion}
 
 Answer:`;
 
-                const fastResponse = await getModel("gpt-4o-mini").invoke([{ role: "user", content: fastPrompt }]);
+                const fastResponse = await invokeWithBackoff(getModel("gpt-4o-mini"), [{ role: "user", content: fastPrompt }]);
                 let fastAnswer = fastResponse.content.trim();
 
                 // [SHIELD]️ ANTI-HALLUCINATION: Validate any URLs in the response
@@ -1118,7 +1150,7 @@ Answer:`;
             finalPrompt += `\n\n### CONVERSATION HISTORY\n${historyText}\n\nUser: ${sanitizedQuestion}\nFinal Answer:`;
 
             // Call Smart Model (GPT-4o)
-            const response = await getModel("gpt-4o").invoke([{ role: "user", content: finalPrompt }]);
+            const response = await invokeWithBackoff(getModel("gpt-4o"), [{ role: "user", content: finalPrompt }]);
             let answer = response.content.trim();
 
             // ---------------------------------------------------------
