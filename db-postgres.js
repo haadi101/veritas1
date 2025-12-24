@@ -7,33 +7,63 @@
 
 import pg from 'pg';
 import dns from 'dns';
+import { promisify } from 'util';
 const { Pool } = pg;
+const dnsLookup = promisify(dns.lookup);
 
 // ============================================================================
-// CONNECTION POOL
+// CONNECTION POOL (with IPv4 resolution)
 // ============================================================================
 
-// Custom DNS lookup that forces IPv4 (fixes DigitalOcean IPv6 connectivity issues)
-const lookupIPv4 = (hostname, options, callback) => {
-    dns.lookup(hostname, { family: 4 }, callback);
-};
+let pool = null;
 
-const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false }, // Required for Supabase
-    max: 20, // Maximum pool size
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 10000,
-    // Force IPv4 DNS resolution
-    ...({ lookup: lookupIPv4 }),
-});
+async function createPool() {
+    if (pool) return pool;
 
+    const dbUrl = process.env.DATABASE_URL;
+    if (!dbUrl) {
+        throw new Error('DATABASE_URL environment variable is not set');
+    }
 
+    // Parse the connection string
+    const url = new URL(dbUrl);
+    const hostname = url.hostname;
+
+    console.log(`🔍 Resolving ${hostname} to IPv4...`);
+
+    try {
+        // Force IPv4 resolution
+        const { address } = await dnsLookup(hostname, { family: 4 });
+        console.log(`✅ Resolved to IPv4: ${address}`);
+
+        // Create pool with resolved IP address
+        pool = new Pool({
+            host: address,
+            port: parseInt(url.port) || 5432,
+            database: url.pathname.slice(1), // Remove leading /
+            user: url.username,
+            password: decodeURIComponent(url.password),
+            ssl: {
+                rejectUnauthorized: false,
+                servername: hostname // Required for SSL certificate validation
+            },
+            max: 20,
+            idleTimeoutMillis: 30000,
+            connectionTimeoutMillis: 10000,
+        });
+
+        return pool;
+    } catch (err) {
+        console.error(`🔴 Failed to resolve ${hostname} to IPv4:`, err.message);
+        throw err;
+    }
+}
 
 // Helper: Execute SQL query
 async function query(text, params = []) {
+    const p = await createPool();
     try {
-        const result = await pool.query(text, params);
+        const result = await p.query(text, params);
         return result;
     } catch (err) {
         console.error('❌ Database Error:', err.message);
@@ -41,6 +71,7 @@ async function query(text, params = []) {
         throw err;
     }
 }
+
 
 // ============================================================================
 // DATABASE INITIALIZATION
