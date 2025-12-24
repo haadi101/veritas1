@@ -9,12 +9,14 @@ import pg from 'pg';
 import dns from 'dns';
 const { Pool } = pg;
 
-// Force IPv4 connections (fixes DigitalOcean IPv6 connectivity issues)
-dns.setDefaultResultOrder('ipv4first');
-
 // ============================================================================
 // CONNECTION POOL
 // ============================================================================
+
+// Custom DNS lookup that forces IPv4 (fixes DigitalOcean IPv6 connectivity issues)
+const lookupIPv4 = (hostname, options, callback) => {
+    dns.lookup(hostname, { family: 4 }, callback);
+};
 
 const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
@@ -22,7 +24,10 @@ const pool = new Pool({
     max: 20, // Maximum pool size
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,
+    // Force IPv4 DNS resolution
+    ...({ lookup: lookupIPv4 }),
 });
+
 
 
 // Helper: Execute SQL query
