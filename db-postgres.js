@@ -6,7 +6,11 @@
  */
 
 import pg from 'pg';
+import dns from 'dns';
 const { Pool } = pg;
+
+// Force IPv4 connections (fixes DigitalOcean IPv6 connectivity issues)
+dns.setDefaultResultOrder('ipv4first');
 
 // ============================================================================
 // CONNECTION POOL
@@ -19,6 +23,7 @@ const pool = new Pool({
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,
 });
+
 
 // Helper: Execute SQL query
 async function query(text, params = []) {
