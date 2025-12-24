@@ -1150,25 +1150,37 @@ async function startBot(token, clientId, isMaster = false) {
         await ticket.send({ content: `Welcome <@${member.id}>!\n**Issue:** ${issue}`, components: [row] });
         await interaction.editReply(`🎫 Ticket created: <#${ticket.id}>`);
 
-        await ticket.sendTyping();
+        // Wrap AI processing in try-catch so failures don't leave user hanging
+        try {
+          await ticket.sendTyping();
 
-        // Generate AI topic summary and sentiment
-        const { summary, sentiment } = await generateTicketSummary(issue);
-        await db.createTicket(ticket.id, guild.id, member.id, summary, sentiment);
+          // Generate AI topic summary and sentiment
+          const { summary, sentiment } = await generateTicketSummary(issue);
+          await db.createTicket(ticket.id, guild.id, member.id, summary, sentiment);
 
-        const answer = await getAnswerFromKnowledgeBase(issue, [], cfg, guild.id);
-        await sendSmart(ticket, `**${bot.user.username}:** ${answer}`);
-        await db.addMessage(ticket.id, "user", issue, member.id, member.user.tag);
-        await db.addMessage(ticket.id, "assistant", answer, bot.user.id, bot.user.tag);
+          const answer = await getAnswerFromKnowledgeBase(issue, [], cfg, guild.id);
+          await sendSmart(ticket, `**${bot.user.username}:** ${answer}`);
+          await db.addMessage(ticket.id, "user", issue, member.id, member.user.tag);
+          await db.addMessage(ticket.id, "assistant", answer, bot.user.id, bot.user.tag);
 
-        // Google Sheets Logging
-        if (cfg.loggingEnabled) {
-          const isUnanswered = /i (don't|do not) (know|have|find)|no information|cannot answer/i.test(answer);
-          const targetSheetId = isUnanswered ? cfg.unansweredSheetId : cfg.answeredSheetId;
+          // Google Sheets Logging
+          if (cfg.loggingEnabled) {
+            const isUnanswered = /i (don't|do not) (know|have|find)|no information|cannot answer/i.test(answer);
+            const targetSheetId = isUnanswered ? cfg.unansweredSheetId : cfg.answeredSheetId;
 
-          if (targetSheetId) {
-            logToSheets(targetSheetId, [new Date().toISOString(), member.user.tag, issue, answer, ticket.name, guild.name]);
+            if (targetSheetId) {
+              logToSheets(targetSheetId, [new Date().toISOString(), member.user.tag, issue, answer, ticket.name, guild.name]);
+            }
           }
+        } catch (aiError) {
+          console.error(`🔴 AI Response Error in ticket ${ticket.id}:`, aiError.message);
+          // Send fallback message so user isn't left hanging
+          await ticket.send({
+            content: `**⚠️ I encountered an issue processing your request.**\n\nDon't worry - your ticket is open! A human will assist you shortly.\n\n*Error: ${aiError.message.slice(0, 100)}*`
+          }).catch(() => { });
+          // Still create the ticket in DB with fallback values
+          await db.createTicket(ticket.id, guild.id, member.id, "AI Error - Manual Review", "high_risk").catch(() => { });
+          await db.addMessage(ticket.id, "user", issue, member.id, member.user.tag).catch(() => { });
         }
 
         setTimeout(() => interaction.deleteReply().catch(() => { }), 5000);
