@@ -12,7 +12,7 @@ import { google } from "googleapis";
 import { FaissStore } from "@langchain/community/vectorstores/faiss";
 import { OpenAIEmbeddings, ChatOpenAI } from "@langchain/openai";
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
-import * as db from './db.js';
+import * as db from './db-postgres.js';
 import { readJSON, writeJSON } from "./file.js";
 import { PROJECT_CONFIG, WORKSPACES_FILE, RULES_FILE, USAGE_FILE } from "./config.js";
 import { detectGreeting, sendSmart } from "./util.js";
@@ -2214,6 +2214,15 @@ async function startEscalationAlerts() {
 /* ---------------------------- MAIN ENTRY ---------------------------- */
 (async () => {
   console.log("[START] Starting Multi-Bot System...");
+
+  // Initialize PostgreSQL database connection
+  try {
+    await db.initDB();
+  } catch (err) {
+    console.error("🔴 FATAL: Database initialization failed. Exiting.");
+    console.error(err);
+    process.exit(1);
+  }
 
   // Check for Sharding Mode
   const isSharded = process.env.IS_SHARDED === 'true';
