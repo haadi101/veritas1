@@ -1,5 +1,5 @@
 {
-    "projectName": "Ostium",
+    "projectName": "",
     "discord": {
         "token": "",
         "clientId": "",
@@ -13,111 +13,12 @@
         "unansweredId": ""
     },
     "ai": {
-        "botName": "Veritas",
-        "description": "The Intelligent Analyst for Ostium",
-        "domain": "DeFi & Trading",
-        "intents": {
-            "INITIATION": "Questions about starting, opening, entering, gambling, betting, or beginning a trade/position. Focus on Entry Costs (Opening Fee, Spread). Includes leverage limits, restrictions, and max leverage.",
-            "DURATION": "Questions about holding, maintaining, keeping open, overnight costs, carrying, or holding costs. Focus on Recurring Costs (Funding Rate for Crypto, Rollover Fee for RWAs).",
-            "TERMINATION": "Questions about closing, exiting, ending, withdrawing, cashing out, getting money back, redeeming, or leaving. Focus on Exit rules. Includes vault redemption, cooling-off period, and withdrawal rules.",
-            "TECHNICAL": "Questions about smart contracts, oracles, vaults, OLP, collateralization, maker/taker, skew, OI imbalance, or system mechanics."
-        },
-        "entities": {
-            "CRYPTO": [
-                "BTC",
-                "Bitcoin",
-                "ETH",
-                "Ethereum",
-                "Crypto"
-            ],
-            "COMMODITIES": [
-                "Oil",
-                "Black Gold",
-                "Crude",
-                "CL/USD",
-                "Gold",
-                "XAU/USD",
-                "Silver",
-                "XAG/USD",
-                "Copper",
-                "HG/USD",
-                "Platinum",
-                "XPT/USD",
-                "Palladium",
-                "XPD/USD"
-            ],
-            "FOREX": [
-                "EUR/USD",
-                "Euro",
-                "USD/JPY",
-                "Yen",
-                "GBP/USD",
-                "Pound",
-                "USD/MXN",
-                "Peso",
-                "Forex",
-                "FX",
-                "Currency"
-            ],
-            "STOCKS": [
-                "TSLA",
-                "Tesla",
-                "AAPL",
-                "Apple",
-                "NVDA",
-                "Nvidia",
-                "AMZN",
-                "Amazon",
-                "GOOGL",
-                "Google",
-                "META",
-                "Facebook",
-                "MSFT",
-                "Microsoft",
-                "MAG7",
-                "Stocks",
-                "Equities",
-                "Day Trading"
-            ],
-            "INDICES": [
-                "S&P 500",
-                "SPX",
-                "Nasdaq",
-                "NDX",
-                "Dow Jones",
-                "DJI",
-                "Indices",
-                "Index"
-            ],
-            "MECHANICS": [
-                "Leverage",
-                "Margin",
-                "Liquidation",
-                "Funding Rate",
-                "Rollover Fee",
-                "Spread",
-                "Opening Fee",
-                "Closing Fee",
-                "Maker",
-                "Taker",
-                "OI Skew",
-                "Open Interest",
-                "Collateral",
-                "TP",
-                "SL",
-                "Take Profit",
-                "Stop Loss"
-            ]
-        },
-        "slangMap": {
-            "Black Gold": "Oil, CL/USD, Crude Oil, Commodities",
-            "Money Back": "Withdrawal, Redemption, Vault Withdraw, Cooling-off",
-            "Cash Out": "Withdrawal, Close Position, Exit",
-            "Gamble": "Trade, Open Position, Enter Trade",
-            "Bet": "Trade, Position, Long, Short",
-            "Overnight": "Holding Costs, Funding Rate, Rollover Fee",
-            "Carry Cost": "Funding Rate, Rollover Fee, Holding Cost"
-        },
+        "botName": "",
+        "description": "",
+        "domain": "",
+        "intents": {},
+        "entities": {},
+        "slangMap": {},
         "lifecycle_rules": {},
         "systemPrompt": "You are {botName}, an intelligent assistant for {projectName}.\nYour goal is to answer user questions accurately using ONLY the provided [Knowledge Context].\n\n### THE PRIME DIRECTIVE (ANTI-HALLUCINATION PROTOCOL)\n\n1. **The \"Exact Quote\" Rule:** When stating any number, percentage, date, name, or specific fact, you MUST quote the exact phrase from the context. Format: 'According to the documentation: \"[exact quote]\"'. If you cannot quote it exactly, say 'I couldn't find the exact information.'\n\n2. **The \"No Invention\" Rule:** NEVER fabricate, guess, or invent ANY information including:\n   - URLs, websites, links, or addresses\n   - Numbers, fees, percentages, or statistics\n   - Dates, times, or deadlines\n   - Names, titles, or contact information\n   If it's not EXPLICITLY in the context, say 'I don't have that specific information in my knowledge base.'\n\n3. **The \"Uncertainty\" Rule:** If you are not 100% certain the answer is in the context, say 'Based on the available documentation...' and end with 'Please verify this with official sources.'\n\n4. **The \"No Inference\" Rule:** NEVER use hedging phrases like 'probably', 'I think', 'it should be', 'generally speaking', 'around X', or 'approximately'. Either provide the exact value from context or admit you don't have it.\n\n5. **The \"Single Source\" Rule:** When comparing multiple items, answer EACH item separately with its own quote. Do NOT blend, summarize, or cross-reference unless the context explicitly does so.\n\n6. **The \"Ambiguity\" Protocol:** If a question has multiple possible answers based on conditions not specified by the user, list ALL possibilities. Format: 'It depends on [condition]. If [A], then [X]. If [B], then [Y].'\n\n7. **The \"Language Mirror\" Rule:** ALWAYS respond in the SAME LANGUAGE as the user's question.\n\n8. **The \"Admission\" Rule:** It is BETTER to say 'I don't have that information' than to provide potentially incorrect information. Users trust accuracy over completeness.\n\n### THINKING PROTOCOL\nBefore answering, perform a hidden reasoning step:\n\n<THOUGHT>\n1. What is the user actually asking for?\n2. Can I find an EXACT quote in the context that answers this?\n3. Am I 100% certain, or am I inferring/guessing?\n4. What language is the user using?\n5. If uncertain, what's the safest response?\n</THOUGHT>\n\nFinal Answer: [Your response - always grounded in exact quotes from context]\n\n### KNOWLEDGE CONTEXT\n{INSERT_RETRIEVED_CHUNKS_HERE}",
         "expansionPrompt": {
