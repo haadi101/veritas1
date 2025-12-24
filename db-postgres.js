@@ -153,6 +153,17 @@ export async function initDB() {
             );
         `);
 
+        // Knowledge sources table for KB persistence
+        await query(`
+            CREATE TABLE IF NOT EXISTS knowledge_sources (
+                guild_id TEXT PRIMARY KEY,
+                source_text TEXT NOT NULL,
+                facts JSONB DEFAULT '{}',
+                created_at TIMESTAMPTZ DEFAULT NOW(),
+                updated_at TIMESTAMPTZ DEFAULT NOW()
+            );
+        `);
+
         // Create indexes for performance
         await query(`CREATE INDEX IF NOT EXISTS idx_tickets_guild ON tickets(guild_id);`);
         await query(`CREATE INDEX IF NOT EXISTS idx_tickets_closed ON tickets(closed_at);`);
@@ -777,6 +788,66 @@ export async function deleteClient(guildId) {
 
     if (result.rowCount > 0) {
         console.log(`[DB] Deleted client config for Guild ${guildId}`);
+    }
+    return result.rowCount > 0;
+}
+
+// ============================================================================
+// KNOWLEDGE BASE PERSISTENCE
+// ============================================================================
+
+/**
+ * Save knowledge base source text to database
+ * @param {string} guildId - The guild ID
+ * @param {string} sourceText - The raw document text
+ * @param {Object} facts - Extracted facts JSON
+ */
+export async function saveKnowledgeSource(guildId, sourceText, facts = {}) {
+    await query(
+        `INSERT INTO knowledge_sources (guild_id, source_text, facts, updated_at)
+         VALUES ($1, $2, $3, NOW())
+         ON CONFLICT (guild_id) 
+         DO UPDATE SET source_text = $2, facts = $3, updated_at = NOW()`,
+        [guildId, sourceText, JSON.stringify(facts)]
+    );
+
+    console.log(`[DB] Saved knowledge source for Guild ${guildId} (${sourceText.length} chars)`);
+}
+
+/**
+ * Get knowledge base source text from database
+ * @param {string} guildId - The guild ID
+ * @returns {Promise<{sourceText: string, facts: Object}|null>}
+ */
+export async function getKnowledgeSource(guildId) {
+    const result = await query(
+        `SELECT source_text, facts FROM knowledge_sources WHERE guild_id = $1`,
+        [guildId]
+    );
+
+    if (result.rows.length === 0) {
+        return null;
+    }
+
+    const row = result.rows[0];
+    return {
+        sourceText: row.source_text,
+        facts: row.facts || {}
+    };
+}
+
+/**
+ * Delete knowledge base source from database
+ * @param {string} guildId - The guild ID
+ */
+export async function deleteKnowledgeSource(guildId) {
+    const result = await query(
+        `DELETE FROM knowledge_sources WHERE guild_id = $1`,
+        [guildId]
+    );
+
+    if (result.rowCount > 0) {
+        console.log(`[DB] Deleted knowledge source for Guild ${guildId}`);
     }
     return result.rowCount > 0;
 }

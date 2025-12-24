@@ -11,6 +11,8 @@ import { FaissStore } from "@langchain/community/vectorstores/faiss";
 import { OpenAIEmbeddings, ChatOpenAI } from "@langchain/openai";
 import { Document } from "@langchain/core/documents";
 import { PROJECT_CONFIG } from "./config.js";
+import * as db from "./db-postgres.js";
+import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import fs from "fs";
 import path from "path";
 
@@ -736,15 +738,55 @@ export async function initKnowledgeBase(guildId) {
             touchStore(guildId); // Track for LRU
             console.log(`✅ Knowledge base loaded for Guild ${guildId}. (${vectorStores.size}/${MAX_CACHED_STORES} in memory)`);
         } else {
-            console.log(`⚠️ No knowledge base found for Guild ${guildId} at ${dir}. Creating empty one.`);
-            const docs = [new Document({ pageContent: "Initial knowledge base." })];
-            const store = await FaissStore.fromDocuments(docs, new OpenAIEmbeddings({
-                apiKey: process.env.OPENAI_API_KEY,
-                model: "text-embedding-3-small",
-                maxRetries: 10
-            }));
-            vectorStores.set(guildId, store);
-            touchStore(guildId); // Track for LRU
+            // Files missing - try to rebuild from PostgreSQL
+            console.log(`⚠️ No knowledge base files for Guild ${guildId}. Checking PostgreSQL...`);
+
+            const source = await db.getKnowledgeSource(guildId);
+
+            if (source && source.sourceText) {
+                console.log(`🔄 Rebuilding knowledge base from PostgreSQL for Guild ${guildId}...`);
+
+                // Ensure directory exists
+                if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+
+                // Save source text for future
+                fs.writeFileSync(path.join(dir, "source.txt"), source.sourceText);
+
+                // Save facts if available
+                if (source.facts && Object.keys(source.facts).length > 0) {
+                    fs.writeFileSync(path.join(dir, "facts.json"), JSON.stringify(source.facts, null, 2));
+                }
+
+                // Chunk and build vector store
+                const splitter = new RecursiveCharacterTextSplitter({
+                    chunkSize: 1500,
+                    chunkOverlap: 200
+                });
+                const docs = await splitter.createDocuments([source.sourceText]);
+
+                const store = await FaissStore.fromDocuments(docs, new OpenAIEmbeddings({
+                    apiKey: process.env.OPENAI_API_KEY,
+                    model: "text-embedding-3-small",
+                    maxRetries: 10
+                }));
+
+                await store.save(dir);
+                vectorStores.set(guildId, store);
+                touchStore(guildId);
+
+                console.log(`✅ Rebuilt knowledge base for Guild ${guildId} from PostgreSQL (${docs.length} chunks)`);
+            } else {
+                // No source in PostgreSQL either - create empty placeholder
+                console.log(`⚠️ No knowledge base in PostgreSQL for Guild ${guildId}. Creating empty one.`);
+                const docs = [new Document({ pageContent: "Initial knowledge base. Upload documentation to enable AI responses." })];
+                const store = await FaissStore.fromDocuments(docs, new OpenAIEmbeddings({
+                    apiKey: process.env.OPENAI_API_KEY,
+                    model: "text-embedding-3-small",
+                    maxRetries: 10
+                }));
+                vectorStores.set(guildId, store);
+                touchStore(guildId);
+            }
         }
     } catch (e) {
         console.error(`🔴 Failed to load KB for ${guildId}:`, e);

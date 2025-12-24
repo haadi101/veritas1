@@ -1658,6 +1658,9 @@ async function startBot(token, clientId, isMaster = false) {
             const facts = await extractFactsWithGPT(text);
             fs.writeFileSync(path.join(dir, "facts.json"), JSON.stringify(facts, null, 2));
 
+            // Persist source text to PostgreSQL for auto-rebuild after deployments
+            await db.saveKnowledgeSource(guildId, text, facts);
+
             if (autoConfig) {
               const intentsCount = Object.keys(autoConfig.intents || {}).length;
               const entitiesCount = Object.values(autoConfig.entities || {}).flat().length;
