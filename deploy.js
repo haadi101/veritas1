@@ -906,8 +906,9 @@ async function startBot(token, clientId, isMaster = false) {
           // 🎫 THREAD CLOSE: Archive and lock instead of delete
           // This preserves the transcript and allows mods to review if needed
           if (interaction.channel.isThread()) {
-            await interaction.channel.setArchived(true);
+            // Lock BEFORE archiving - archived threads can't be modified
             await interaction.channel.setLocked(true);
+            await interaction.channel.setArchived(true);
           } else {
             // Fallback for legacy channel-based tickets
             setTimeout(() => interaction.channel.delete().catch(() => { }), 3000);
@@ -1142,7 +1143,7 @@ async function startBot(token, clientId, isMaster = false) {
         }
 
         const row = new ActionRowBuilder().addComponents(
-          new ButtonBuilder().setCustomId("request_human").setLabel("Request Human").setStyle(ButtonStyle.Primary).setEmoji("[USER]"),
+          new ButtonBuilder().setCustomId("request_human").setLabel("Request Human").setStyle(ButtonStyle.Primary).setEmoji("👤"),
           new ButtonBuilder().setCustomId("close_ticket_prompt").setLabel("Close").setStyle(ButtonStyle.Danger)
         );
 
