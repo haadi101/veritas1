@@ -81,8 +81,9 @@ export async function initDB() {
     console.log('🔌 Connecting to Supabase PostgreSQL...');
 
     try {
-        // Test connection
-        await pool.query('SELECT NOW()');
+        // Initialize pool and test connection
+        await createPool();
+        await query('SELECT NOW()');
         console.log('✅ Database connection established.');
 
         // Create tables
