@@ -1241,6 +1241,9 @@ async function startBot(token, clientId, isMaster = false) {
             workspaces[targetId] = ws;
             writeJSON(WORKSPACES_FILE, workspaces);
 
+            // Persist to PostgreSQL for deployment persistence
+            await db.saveClient(targetId, ws);
+
             // Apply nickname immediately if we have access to the guild
             let nicknameStatus = "";
             if (botName) {
@@ -1279,6 +1282,9 @@ async function startBot(token, clientId, isMaster = false) {
 
             workspaces[guildId] = ws;
             writeJSON(WORKSPACES_FILE, workspaces);
+
+            // Persist to PostgreSQL for deployment persistence
+            await db.saveClient(guildId, ws);
 
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
@@ -1328,6 +1334,9 @@ async function startBot(token, clientId, isMaster = false) {
             // Remove from config
             delete workspaces[guildId];
             writeJSON(WORKSPACES_FILE, workspaces);
+
+            // Remove from PostgreSQL
+            await db.deleteClient(guildId);
 
             await interaction.reply({ content: `✅ Removed bot for server ${guildId}. The bot has been stopped and removed from configuration.`, flags: MessageFlags.Ephemeral });
           }
@@ -2235,6 +2244,18 @@ async function startEscalationAlerts() {
     console.error("🔴 FATAL: Database initialization failed. Exiting.");
     console.error(err);
     process.exit(1);
+  }
+
+  // Load client bots from PostgreSQL (persists across deployments)
+  try {
+    const dbClients = await db.getClients();
+    // Merge DB clients into workspaces (DB takes precedence for persistence)
+    for (const [guildId, config] of Object.entries(dbClients)) {
+      workspaces[guildId] = { ...workspaces[guildId], ...config };
+    }
+    console.log(`[DB] Merged ${Object.keys(dbClients).length} clients from PostgreSQL into workspaces`);
+  } catch (err) {
+    console.error("⚠️ Failed to load clients from PostgreSQL (using local file fallback):", err.message);
   }
 
   // Check for Sharding Mode

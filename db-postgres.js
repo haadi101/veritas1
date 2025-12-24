@@ -141,6 +141,18 @@ export async function initDB() {
             );
         `);
 
+        // Clients table for multi-bot persistence
+        await query(`
+            CREATE TABLE IF NOT EXISTS clients (
+                guild_id TEXT PRIMARY KEY,
+                token TEXT NOT NULL,
+                client_id TEXT NOT NULL,
+                config JSONB DEFAULT '{}',
+                created_at TIMESTAMPTZ DEFAULT NOW(),
+                updated_at TIMESTAMPTZ DEFAULT NOW()
+            );
+        `);
+
         // Create indexes for performance
         await query(`CREATE INDEX IF NOT EXISTS idx_tickets_guild ON tickets(guild_id);`);
         await query(`CREATE INDEX IF NOT EXISTS idx_tickets_closed ON tickets(closed_at);`);
@@ -708,6 +720,65 @@ export async function exportTicketsSummaryCSV(guildId, filter = 'all') {
     }).join('\n');
 
     return header + rows;
+}
+
+// ============================================================================
+// CLIENT BOT PERSISTENCE (Multi-Tenant)
+// ============================================================================
+
+/**
+ * Get all registered client bots from database
+ * @returns {Promise<Object>} Map of guildId -> config
+ */
+export async function getClients() {
+    const result = await query(`SELECT * FROM clients`);
+    const clients = {};
+
+    for (const row of result.rows) {
+        clients[row.guild_id] = {
+            token: row.token,
+            clientId: row.client_id,
+            ...(row.config || {})
+        };
+    }
+
+    console.log(`[DB] Loaded ${result.rows.length} client bots from database`);
+    return clients;
+}
+
+/**
+ * Save or update a client bot configuration
+ * @param {string} guildId - The guild ID
+ * @param {Object} config - Client configuration (token, clientId, modRoleId, etc.)
+ */
+export async function saveClient(guildId, config) {
+    const { token, clientId, ...rest } = config;
+
+    await query(
+        `INSERT INTO clients (guild_id, token, client_id, config, updated_at)
+         VALUES ($1, $2, $3, $4, NOW())
+         ON CONFLICT (guild_id) 
+         DO UPDATE SET token = $2, client_id = $3, config = $4, updated_at = NOW()`,
+        [guildId, token, clientId, JSON.stringify(rest)]
+    );
+
+    console.log(`[DB] Saved client config for Guild ${guildId}`);
+}
+
+/**
+ * Delete a client bot from database
+ * @param {string} guildId - The guild ID to remove
+ */
+export async function deleteClient(guildId) {
+    const result = await query(
+        `DELETE FROM clients WHERE guild_id = $1`,
+        [guildId]
+    );
+
+    if (result.rowCount > 0) {
+        console.log(`[DB] Deleted client config for Guild ${guildId}`);
+    }
+    return result.rowCount > 0;
 }
 
 // ============================================================================
