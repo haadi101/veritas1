@@ -1621,7 +1621,7 @@ async function startBot(token, clientId, isMaster = false) {
 
             // Simple chunking - works with ANY text file (no markdown headers needed)
             const splitter = new RecursiveCharacterTextSplitter({
-              chunkSize: 1500,      // Bigger chunks = more context
+              chunkSize: 3000,      // Bigger chunks = more context
               chunkOverlap: 300,    // Good overlap to not lose info at boundaries
               separators: ["\n\n", "\n", ". ", " ", ""], // Split by paragraphs first
             });

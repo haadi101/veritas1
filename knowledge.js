@@ -759,7 +759,7 @@ export async function initKnowledgeBase(guildId) {
 
                 // Chunk and build vector store
                 const splitter = new RecursiveCharacterTextSplitter({
-                    chunkSize: 1500,
+                    chunkSize: 3000,
                     chunkOverlap: 200
                 });
                 const docs = await splitter.createDocuments([source.sourceText]);
