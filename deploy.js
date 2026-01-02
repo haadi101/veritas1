@@ -19,6 +19,29 @@ import { detectGreeting, sendSmart } from "./util.js";
 import { initKnowledgeBase, getAnswerFromKnowledgeBase, generateAutoConfig, loadServerConfig, checkRateLimit, extractFactsWithGPT, generateTicketSummary } from "./knowledge.js";
 import { startArchiver } from "./transcript-archiver.js";
 
+// --- [SAFETY] STRUCTURED ERROR LOGGING ---
+// Catches unhandled errors across all 30 servers for debugging
+const INSTANCE_ID = process.env.SHARD_ID || process.env.RAILWAY_SERVICE_ID || 'main';
+
+process.on('unhandledRejection', (reason, promise) => {
+  console.error(`[FATAL][${INSTANCE_ID}] Unhandled Rejection at:`, promise);
+  console.error(`[FATAL][${INSTANCE_ID}] Reason:`, reason);
+  // Log stack trace if available
+  if (reason instanceof Error) {
+    console.error(`[FATAL][${INSTANCE_ID}] Stack:`, reason.stack);
+  }
+});
+
+process.on('uncaughtException', (error) => {
+  console.error(`[FATAL][${INSTANCE_ID}] Uncaught Exception:`, error);
+  console.error(`[FATAL][${INSTANCE_ID}] Stack:`, error.stack);
+  // Give time for logs to flush before crashing
+  setTimeout(() => process.exit(1), 1000);
+});
+
+// Log startup with instance identifier
+console.log(`[BOOT][${INSTANCE_ID}] Starting at ${new Date().toISOString()}`);
+
 const OWNER_ID = process.env.OWNER_ID;
 const DATA_DIR = "./data";
 

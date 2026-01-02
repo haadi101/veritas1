@@ -18,9 +18,98 @@ import path from "path";
 
 // --- [AI] LRU VECTOR STORE CACHE ---
 // Limits memory by evicting least recently used stores
-const MAX_CACHED_STORES = 20; // Max stores in memory at once
+const MAX_CACHED_STORES = 10; // Conservative limit to prevent OOM (each store ~50MB)
 export const vectorStores = new Map(); // Map<GuildID, VectorStore>
 const storeAccessTimes = new Map(); // Map<GuildID, timestamp> for LRU tracking
+
+// --- [SHIELD] ANTI-THRASH: Guild Init Cooldowns ---
+// Prevents attackers from forcing rapid reloads by querying many guilds
+const guildInitCooldowns = new Map(); // Map<GuildID, timestamp>
+const INIT_COOLDOWN_MS = 30000; // 30 seconds between init attempts per guild
+
+// --- [SECURITY] Guild ID Sanitizer ---
+// Prevents path traversal attacks (e.g., ../../../etc/passwd)
+function sanitizeGuildId(id) {
+    if (!id || typeof id !== 'string') return '';
+    return id.replace(/[^0-9]/g, ''); // Only allow numbers
+}
+
+// --- [CACHE] IN-MEMORY DOCUMENT CACHE ---
+// Eliminates sync I/O in hot paths (searchFacts, validateResponseUrls)
+const documentCache = new Map(); // Map<GuildID, { text, urls, normalizedUrls, domains, timestamp }>
+const DOC_CACHE_TTL = 3600000; // 1 hour TTL
+
+/**
+ * Normalize URL for exact matching (lowercase, strip trailing slash, remove query/fragment)
+ */
+function normalizeUrl(url) {
+    try {
+        let normalized = url.toLowerCase().trim();
+        // Remove fragment
+        normalized = normalized.split('#')[0];
+        // Remove query params
+        normalized = normalized.split('?')[0];
+        // Remove trailing slash
+        normalized = normalized.replace(/\/+$/, '');
+        return normalized;
+    } catch {
+        return url.toLowerCase();
+    }
+}
+
+/**
+ * Get cached document data (non-blocking)
+ * @returns {object|null} { text, urls, normalizedUrls, domains } or null if not cached
+ */
+function getDocumentCache(guildId) {
+    const safeId = sanitizeGuildId(guildId);
+    const cached = documentCache.get(safeId);
+    if (cached && Date.now() - cached.timestamp < DOC_CACHE_TTL) {
+        return cached;
+    }
+    return null;
+}
+
+/**
+ * Load document into cache (async, called during init)
+ */
+async function loadDocumentToCache(guildId) {
+    const safeId = sanitizeGuildId(guildId);
+    const docPath = `./data/knowledge_bases/${safeId}/source.txt`;
+    try {
+        const text = await fs.promises.readFile(docPath, 'utf-8');
+        const urlMatches = text.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
+
+        // Store both raw URLs and normalized URLs for exact matching
+        const urls = new Set(urlMatches.map(u => u.toLowerCase()));
+        const normalizedUrls = new Set(urlMatches.map(u => normalizeUrl(u)));
+
+        // Extract domains for fallback validation
+        const domains = new Set();
+        for (const url of urls) {
+            try {
+                const domain = url.split('/')[2];
+                if (domain) domains.add(domain);
+            } catch { }
+        }
+
+        const cacheEntry = { text, urls, normalizedUrls, domains, timestamp: Date.now() };
+        documentCache.set(safeId, cacheEntry);
+        console.log(`[CACHE] Loaded document for Guild ${safeId} (${urls.size} URLs, ${normalizedUrls.size} normalized)`);
+        return cacheEntry;
+    } catch (e) {
+        console.log(`[CACHE] No document found for Guild ${safeId}`);
+        return null;
+    }
+}
+
+/**
+ * Invalidate document cache (call after upload)
+ */
+export function invalidateDocumentCache(guildId) {
+    documentCache.delete(guildId);
+    console.log(`[CACHE] Invalidated document cache for Guild ${guildId}`);
+}
 
 /**
  * Track access time for LRU eviction
@@ -124,6 +213,18 @@ function limitConcurrency(fn) {
 // --- [SHIELD] EXPONENTIAL BACKOFF FOR OPENAI ---
 // Prevents 429 rate limit cascades by waiting between retries
 
+// [FIX 4] Promise timeout to prevent hung requests from freezing the queue
+const OPENAI_TIMEOUT_MS = 25000; // 25 second hard limit
+
+function withTimeout(promise, ms) {
+    return Promise.race([
+        promise,
+        new Promise((_, reject) =>
+            setTimeout(() => reject(new Error(`Request timeout after ${ms}ms`)), ms)
+        )
+    ]);
+}
+
 async function withExponentialBackoff(fn, maxRetries = 5, baseDelayMs = 1000) {
     let lastError;
     for (let attempt = 0; attempt < maxRetries; attempt++) {
@@ -133,10 +234,14 @@ async function withExponentialBackoff(fn, maxRetries = 5, baseDelayMs = 1000) {
             lastError = err;
             const statusCode = err.status || err.response?.status || err.code;
 
-            // Only retry on rate limit (429) or server errors (5xx)
-            if (statusCode === 429 || (statusCode >= 500 && statusCode < 600)) {
+            // Only retry on rate limit (429), server errors (5xx), or timeout
+            const isRetryable = statusCode === 429 ||
+                (statusCode >= 500 && statusCode < 600) ||
+                err.message?.includes('timeout');
+
+            if (isRetryable) {
                 const delay = baseDelayMs * Math.pow(2, attempt); // 1s, 2s, 4s, 8s, 16s
-                console.log(`⚠️ OpenAI ${statusCode} - Retrying in ${delay}ms (attempt ${attempt + 1}/${maxRetries})`);
+                console.log(`⚠️ OpenAI ${statusCode || 'TIMEOUT'} - Retrying in ${delay}ms (attempt ${attempt + 1}/${maxRetries})`);
                 await new Promise(r => setTimeout(r, delay));
             } else {
                 // Non-retryable error, throw immediately
@@ -157,9 +262,13 @@ function getModel(modelName = "gpt-4o-mini") {
     });
 }
 
-// Wrapper for model invocations with explicit backoff
+// [FIX 4] Wrapper for model invocations with timeout AND backoff
 async function invokeWithBackoff(model, messages) {
-    return withExponentialBackoff(() => model.invoke(messages), 5, 1000);
+    return withExponentialBackoff(
+        () => withTimeout(model.invoke(messages), OPENAI_TIMEOUT_MS),
+        5,
+        1000
+    );
 }
 
 // --- 🎫 TICKET SUMMARY GENERATOR ---
@@ -418,7 +527,11 @@ export function extractFactsRegex(text) {
  * Search extracted facts for a query
  * Returns matching facts if found, null otherwise
  */
-export function searchFacts(guildId, query) {
+export function searchFacts(rawGuildId, query) {
+    // [FIX 2] Sanitize guildId to prevent path traversal
+    const guildId = sanitizeGuildId(rawGuildId);
+    if (!guildId) return null;
+
     const factsPath = `./data/knowledge_bases/${guildId}/facts.json`;
     if (!fs.existsSync(factsPath)) {
         console.log("[SEARCH] FACT SEARCH: No facts.json file found");
@@ -448,24 +561,23 @@ export function searchFacts(guildId, query) {
                     console.log(`[SEARCH] DEBUG: urlMatch = ${JSON.stringify(urlMatch)}`);
 
                     if (urlMatch) {
-                        const docPath = `./data/knowledge_bases/${guildId}/source.txt`;
-                        console.log(`[SEARCH] DEBUG: docPath = ${docPath}`);
-                        console.log(`[SEARCH] DEBUG: File exists = ${fs.existsSync(docPath)}`);
+                        // [CACHE] Use in-memory cache instead of sync I/O
+                        const cached = getDocumentCache(guildId);
+                        console.log(`[SEARCH] DEBUG: Cache hit = ${!!cached}`);
 
-                        if (fs.existsSync(docPath)) {
-                            const fullDoc = fs.readFileSync(docPath, 'utf-8');
+                        if (cached) {
                             const urlDomain = urlMatch[0].toLowerCase().split('/')[2];
                             console.log(`[SEARCH] DEBUG: URL domain = ${urlDomain}`);
-                            console.log(`[SEARCH] DEBUG: Domain in doc = ${fullDoc.toLowerCase().includes(urlDomain)}`);
+                            console.log(`[SEARCH] DEBUG: Domain in cache = ${cached.domains.has(urlDomain)}`);
 
-                            if (!fullDoc.toLowerCase().includes(urlDomain)) {
+                            if (!cached.domains.has(urlDomain)) {
                                 console.log(`[SHIELD]️ FACT BLOCKED: ${urlMatch[0]} domain "${urlDomain}" not in knowledge.txt`);
                                 return null; // Let the query go through normal RAG instead
                             } else {
                                 console.log(`✅ URL VALID: Domain "${urlDomain}" found in knowledge.txt`);
                             }
                         } else {
-                            console.log(`⚠️ DEBUG: File not found at ${docPath}`);
+                            console.log(`⚠️ DEBUG: Document not in cache for guild ${guildId}`);
                         }
                     } else {
                         console.log(`⚠️ DEBUG: No URL found in answer`);
@@ -501,19 +613,18 @@ export function searchFacts(guildId, query) {
             lowerQ.includes("discord") ||
             lowerQ.includes("twitter") ||
             lowerQ.includes("telegram");
-
         if (isOfficialWebsiteQuery && !isSpecificLinkQuery) {
             // Check urls array first (most common extraction)
             if (facts.urls && facts.urls.length > 0) {
                 // [SHIELD]️ VALIDATE: Only return URLs that actually exist in source.txt
-                const docPath = `./data/knowledge_bases/${guildId}/source.txt`;
+                // [CACHE] Use in-memory cache instead of sync I/O
+                const cached = getDocumentCache(guildId);
                 let validUrls = facts.urls;
 
-                if (fs.existsSync(docPath)) {
-                    const fullDoc = fs.readFileSync(docPath, 'utf-8').toLowerCase();
+                if (cached) {
                     validUrls = facts.urls.filter(url => {
                         const urlDomain = url.toLowerCase().split('/')[2];
-                        return fullDoc.includes(urlDomain);
+                        return cached.domains.has(urlDomain);
                     });
                     console.log(`[SHIELD]️ FACT VALIDATION: ${validUrls.length}/${facts.urls.length} URLs passed validation`);
                 }
@@ -536,11 +647,11 @@ export function searchFacts(guildId, query) {
             // Fallback to website field
             if (facts.website) {
                 // [SHIELD]️ VALIDATE website field too
-                const docPath = `./data/knowledge_bases/${guildId}/source.txt`;
-                if (fs.existsSync(docPath)) {
-                    const fullDoc = fs.readFileSync(docPath, 'utf-8').toLowerCase();
+                // [CACHE] Use in-memory cache instead of sync I/O
+                const cached = getDocumentCache(guildId);
+                if (cached) {
                     const urlDomain = facts.website.toLowerCase().split('/')[2];
-                    if (!fullDoc.includes(urlDomain)) {
+                    if (!cached.domains.has(urlDomain)) {
                         console.log(`[SHIELD]️ FACT BLOCKED: website field "${facts.website}" not in knowledge.txt`);
                         return null;
                     }
@@ -620,67 +731,63 @@ function validateResponseUrls(response, context, guildId = null) {
     console.log(`[SHIELD]️ Found ${responseUrls.length} URLs in response: ${responseUrls.join(', ')}`);
     if (responseUrls.length === 0) return response;
 
-    // Try to load ALL URLs from the full document (most reliable)
-    let allKnownUrls = [];
+    // [FIX 1] EXACT URL WHITELISTING - Only allow URLs that exist in the knowledge base
+    let normalizedKnownUrls = new Set();
+    let knownDomains = new Set(); // Fallback for bare domain check
 
     if (guildId) {
-        try {
-            const docPath = `./data/knowledge_bases/${guildId}/source.txt`;
-            if (fs.existsSync(docPath)) {
-                const fullDoc = fs.readFileSync(docPath, 'utf-8');
-                allKnownUrls = fullDoc.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
-                console.log(`[LIST] URL VALIDATOR: Loaded ${allKnownUrls.length} URLs from full document`);
-            }
-        } catch (e) {
-            console.log(`⚠️ Could not load full document for URL validation`);
+        const cached = getDocumentCache(guildId);
+        if (cached) {
+            normalizedKnownUrls = cached.normalizedUrls || new Set();
+            knownDomains = cached.domains || new Set();
+            console.log(`[CACHE] URL VALIDATOR: Using ${normalizedKnownUrls.size} exact URLs (whitelist mode)`);
+        } else {
+            console.log(`[CACHE] URL VALIDATOR: No cache for guild ${guildId}, falling back to context`);
         }
     }
 
-    // Fallback to context if full doc not available
-    if (allKnownUrls.length === 0 && context) {
-        allKnownUrls = context.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
+    // Fallback to context if cache not available
+    if (normalizedKnownUrls.size === 0 && context) {
+        const contextUrls = context.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/gi) || [];
+        for (const url of contextUrls) {
+            normalizedKnownUrls.add(normalizeUrl(url));
+            try {
+                const domain = url.toLowerCase().split('/')[2];
+                if (domain) knownDomains.add(domain);
+            } catch { }
+        }
+        console.log(`[CACHE] URL VALIDATOR: Extracted ${normalizedKnownUrls.size} URLs from context`);
     }
 
-    if (allKnownUrls.length === 0) {
-        console.log(`⚠️ URL VALIDATOR: No URLs found in KB - blocking all URLs in response`);
-        // If no URLs in KB, any URL in response is hallucinated
+    if (normalizedKnownUrls.size === 0) {
+        console.log(`⚠️ URL VALIDATOR: No URLs found - blocking all URLs in response`);
         let validatedResponse = response;
         for (const url of responseUrls) {
             validatedResponse = validatedResponse.replace(
                 new RegExp(url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
-                '[URL not available in knowledge base]'
+                '`[LINK REMOVED: Not in documentation]`'
             );
         }
         return validatedResponse;
     }
 
-    // Normalize all known URLs and extract domains
-    const knownDomains = new Set();
-    for (const url of allKnownUrls) {
-        try {
-            const domain = url.toLowerCase().split('/')[2];
-            if (domain) knownDomains.add(domain);
-        } catch { }
-    }
-    console.log(`[LIST] Known domains: ${[...knownDomains].slice(0, 5).join(', ')}${knownDomains.size > 5 ? '...' : ''}`);
+    console.log(`[LIST] Known URLs (sample): ${[...normalizedKnownUrls].slice(0, 3).join(', ')}${normalizedKnownUrls.size > 3 ? '...' : ''}`);
 
     let validatedResponse = response;
     let hallucinatedCount = 0;
 
     for (const url of responseUrls) {
-        const urlDomain = url.toLowerCase().split('/')[2];
+        // [FIX 1] EXACT MATCH: Normalize the response URL and check against whitelist
+        const normalizedResponseUrl = normalizeUrl(url);
+        const isExactMatch = normalizedKnownUrls.has(normalizedResponseUrl);
 
-        // STRICT CHECK: Domain must EXACTLY match a known domain
-        // No substring matching - "docs.ostium.com" != "metadata-backend.ostium.io"
-        const isValid = knownDomains.has(urlDomain);
+        console.log(`[SEARCH] Checking: ${url} -> normalized: ${normalizedResponseUrl} | Match: ${isExactMatch}`);
 
-        console.log(`[SEARCH] Checking URL: ${url} | Domain: ${urlDomain} | Valid: ${isValid}`);
-
-        if (!isValid) {
-            console.log(`[SHIELD]️ HALLUCINATION BLOCKED: ${url} (domain: ${urlDomain})`);
+        if (!isExactMatch) {
+            console.log(`[SHIELD]️ HALLUCINATION BLOCKED: ${url} (not in exact whitelist)`);
             validatedResponse = validatedResponse.replace(
                 new RegExp(url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'),
-                '[URL not available in knowledge base]'
+                '`[LINK REMOVED: Not in documentation]`'
             );
             hallucinatedCount++;
         }
@@ -691,7 +798,6 @@ function validateResponseUrls(response, context, guildId = null) {
     }
 
     // [SHIELD]️ ADDITIONAL CHECK: Catch bare domain names like "ostium.com" without https://
-    // LLM might try to bypass by not including the protocol
     const bareDomainPattern = /\b([a-zA-Z0-9-]+\.(com|io|org|net|co|app|xyz|dev|gg))\b/gi;
     const bareDomains = validatedResponse.match(bareDomainPattern) || [];
 
@@ -717,8 +823,21 @@ function validateResponseUrls(response, context, guildId = null) {
     return validatedResponse;
 }
 
-export async function initKnowledgeBase(guildId) {
+export async function initKnowledgeBase(rawGuildId) {
+    // [FIX 2] Sanitize guildId to prevent path traversal attacks
+    const guildId = sanitizeGuildId(rawGuildId);
     if (!guildId) return;
+
+    // --- [SHIELD] ANTI-THRASH: Check guild init cooldown ---
+    // Prevents attackers from forcing rapid reloads by querying many guilds
+    const now = Date.now();
+    const lastInit = guildInitCooldowns.get(guildId);
+    if (lastInit && now - lastInit < INIT_COOLDOWN_MS) {
+        console.log(`[SHIELD] Anti-thrash: Guild ${guildId} init blocked (cooldown: ${Math.ceil((INIT_COOLDOWN_MS - (now - lastInit)) / 1000)}s remaining)`);
+        return; // Silently skip - don't load, but also don't error
+    }
+    guildInitCooldowns.set(guildId, now);
+
     const dir = `./data/knowledge_bases/${guildId}`;
 
     try {
@@ -736,6 +855,10 @@ export async function initKnowledgeBase(guildId) {
             );
             vectorStores.set(guildId, store);
             touchStore(guildId); // Track for LRU
+
+            // Pre-load document to cache (async, non-blocking for future requests)
+            loadDocumentToCache(guildId).catch(() => { });
+
             console.log(`✅ Knowledge base loaded for Guild ${guildId}. (${vectorStores.size}/${MAX_CACHED_STORES} in memory)`);
         } else {
             // Files missing - try to rebuild from PostgreSQL
@@ -749,12 +872,12 @@ export async function initKnowledgeBase(guildId) {
                 // Ensure directory exists
                 if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-                // Save source text for future
-                fs.writeFileSync(path.join(dir, "source.txt"), source.sourceText);
+                // Save source text for future (use async to not block)
+                await fs.promises.writeFile(path.join(dir, "source.txt"), source.sourceText);
 
                 // Save facts if available
                 if (source.facts && Object.keys(source.facts).length > 0) {
-                    fs.writeFileSync(path.join(dir, "facts.json"), JSON.stringify(source.facts, null, 2));
+                    await fs.promises.writeFile(path.join(dir, "facts.json"), JSON.stringify(source.facts, null, 2));
                 }
 
                 // Chunk and build vector store
@@ -773,6 +896,9 @@ export async function initKnowledgeBase(guildId) {
                 await store.save(dir);
                 vectorStores.set(guildId, store);
                 touchStore(guildId);
+
+                // Pre-load document to cache
+                loadDocumentToCache(guildId).catch(() => { });
 
                 console.log(`✅ Rebuilt knowledge base for Guild ${guildId} from PostgreSQL (${docs.length} chunks)`);
             } else {
