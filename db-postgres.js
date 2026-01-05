@@ -665,7 +665,8 @@ export async function getAllTicketsForRegistry(guildId, filter = 'all', page = 0
 // CSV EXPORT
 // ============================================================================
 
-export async function exportTicketsCSV(guildId, filter = 'all', limit = 5000) {
+// 🛡️ [SRE FIX] Added 'days' parameter to allow filtering by age + safety limit
+export async function exportTicketsCSV(guildId, filter = 'all', days = null, limit = 10000) {
     let whereClause = 'WHERE t.guild_id = $1';
     const params = [guildId];
 
@@ -673,6 +674,12 @@ export async function exportTicketsCSV(guildId, filter = 'all', limit = 5000) {
         whereClause += ' AND t.closed_at IS NULL';
     } else if (filter === 'closed') {
         whereClause += ' AND t.closed_at IS NOT NULL';
+    }
+
+    // Filter by date if provided
+    if (days) {
+        whereClause += ` AND t.created_at > NOW() - INTERVAL '$${params.length + 1} days'`;
+        params.push(days);
     }
 
     const result = await query(`

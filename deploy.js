@@ -632,6 +632,17 @@ const commands = [
         { name: "Open Only", value: "open" },
         { name: "Closed Only", value: "closed" }
       ).setRequired(false))
+    )
+    .addSubcommand(sub => sub
+      .setName("export")
+      .setDescription("Export tickets to CSV")
+      .addStringOption(o => o.setName("filter").setDescription("Filter tickets").addChoices(
+        { name: "All Tickets", value: "all" },
+        { name: "Open Only", value: "open" },
+        { name: "Closed Only", value: "closed" }
+      ).setRequired(false))
+      .addIntegerOption(o => o.setName("days").setDescription("Export last N days (Default: 30)").setRequired(false))
+      .addIntegerOption(o => o.setName("limit").setDescription("Max rows (Default: 10000)").setRequired(false))
     ),
 ];
 
@@ -2093,6 +2104,40 @@ async function startBot(token, clientId, isMaster = false) {
 
             const { embed, components } = buildRegistryEmbed(data, filter);
             await interaction.editReply({ embeds: [embed], components });
+          }
+
+          if (subcommand === "export") {
+            const member = interaction.member;
+            const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+            const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+            if (!isAdmin && !isMod) {
+              return interaction.reply({ content: "[X] **Admin/Mod Only**", flags: MessageFlags.Ephemeral });
+            }
+
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+            const filter = interaction.options.getString("filter") || "all";
+            const days = interaction.options.getInteger("days") || 30; // Default 30 days
+            const limit = interaction.options.getInteger("limit") || 10000;
+
+            const csv = await db.exportTicketsCSV(interaction.guildId, filter, days, limit);
+
+            const buffer = Buffer.from(csv, "utf-8");
+            const filename = `tickets_export_${filter}_${days}d_${Date.now()}.csv`;
+            const attachment = new AttachmentBuilder(buffer, { name: filename });
+            const rowCount = csv.split("\n").length - 1;
+
+            let msg = `📥 **Ticket Export Complete**\n` +
+              `Filter: ${filter}\n` +
+              `Time Range: Last ${days} days\n` +
+              `Rows: ${rowCount}`;
+
+            if (rowCount >= limit) {
+              msg += `\n⚠️ **Limit Reached (${limit})**: Try reducing the days range.`;
+            }
+
+            await interaction.editReply({ content: msg, files: [attachment] });
           }
         }
 
