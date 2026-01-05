@@ -33,15 +33,15 @@ async function createPool() {
             ssl: {
                 rejectUnauthorized: false
             },
-            max: 5,                        // 🛡️ Safe for Supabase Free Tier
+            max: 3,                        // 🛡️ [SRE FIX] Lowered to 3 to scale to ~150 servers on Free Tier
             idleTimeoutMillis: 10000,      // 🛡️ Close idle connections faster
             connectionTimeoutMillis: 5000, // 🛡️ Fail fast if DB overloaded
             allowExitOnIdle: true,         // 🛡️ Allow pool to shrink to 0
-            application_name: 'veritas-bot', // 🛡️ [SRE FIX] Better debugging in Supabase
+            application_name: `veritas-bot-${process.env.SHARD_ID || 'main'}`, // 🛡️ [SRE FIX] Unique app name per shard for debugging
             statement_timeout: 10000,      // 🛡️ [SRE FIX] Kill queries after 10s (prevents hung connections)
         });
 
-        console.log(`✅ PostgreSQL pool created (statement_timeout: 10s)`);
+        console.log(`✅ PostgreSQL pool created (max: 3, statement_timeout: 10s)`);
         return pool;
     } catch (err) {
         console.error(`🔴 Failed to create pool:`, err.message);
@@ -57,7 +57,8 @@ async function query(text, params = []) {
         return result;
     } catch (err) {
         console.error('❌ Database Error:', err.message);
-        console.error('   Query:', text.slice(0, 100));
+        // 🛡️ [SRE FIX] Truncate very long query logs to prevent log spam/bloat
+        console.error('   Query:', text.slice(0, 200).replace(/\n/g, ' '));
         throw err;
     }
 }
@@ -277,13 +278,15 @@ export async function addMessage(channelId, role, content, userId = null, userna
     );
 }
 
-export async function getTicketHistory(channelId) {
+export async function getTicketHistory(channelId, limit = 1000) {
+    // 🛡️ [SRE FIX] Added limit to prevent OOM on massive tickets
     const result = await query(
         `SELECT role, content, user_id, username, timestamp 
          FROM messages 
          WHERE channel_id = $1 
-         ORDER BY timestamp ASC`,
-        [channelId]
+         ORDER BY timestamp ASC
+         LIMIT $2`,
+        [channelId, limit]
     );
     return result.rows;
 }
@@ -667,6 +670,9 @@ export async function getAllTicketsForRegistry(guildId, filter = 'all', page = 0
 
 // 🛡️ [SRE FIX] Added 'days' parameter to allow filtering by age + safety limit
 export async function exportTicketsCSV(guildId, filter = 'all', days = null, limit = 10000) {
+    // 🛡️ [SRE FIX] Hard cap limit to 5000 to prevent OOM DOS
+    const safeLimit = Math.min(limit, 5000);
+
     let whereClause = 'WHERE t.guild_id = $1';
     const params = [guildId];
 

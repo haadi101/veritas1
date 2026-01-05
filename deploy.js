@@ -935,9 +935,12 @@ async function startBot(token, clientId, isMaster = false) {
         }
         if (interaction.customId === "close_ticket_confirm") {
           await interaction.deferUpdate();
-          await interaction.channel.send("Closing...");
+          // 🛡️ [SRE FIX] Queued send to prevent rate limit ban if 50 tickets close at once
+          await queuedSend(() => interaction.channel.send("Closing..."));
 
-          const history = await db.getTicketHistory(interaction.channel.id);
+          // 🛡️ [SRE FIX] Cap history at 500 messages for transcript to prevent OOM
+          // The database default is 1000, but 500 is safer for file buffering
+          const history = await db.getTicketHistory(interaction.channel.id, 500);
           if (history && history.length > 0) {
             const date = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
             const transcriptDir = `./data/transcripts/${date}`;
@@ -982,9 +985,10 @@ async function startBot(token, clientId, isMaster = false) {
           } else {
             // Fallback for legacy channel-based tickets
             // 🛡️ [SRE FIX] Log deletion errors instead of silent catch
+            // 🛡️ [SRE FIX] Queued delete to prevent rate limit ban
             setTimeout(async () => {
               try {
-                await interaction.channel.delete();
+                await queuedSend(() => interaction.channel.delete());
               } catch (err) {
                 console.error(`⚠️ Failed to delete channel ${interaction.channel.id}: ${err.message}`);
               }
@@ -1002,7 +1006,8 @@ async function startBot(token, clientId, isMaster = false) {
 
           // Tag moderators
           const modPing = cfg.modRoleId ? `<@&${cfg.modRoleId}>` : "@Moderators";
-          await interaction.channel.send(`[!] **Human Support Requested**\n${modPing}, <@${interaction.user.id}> needs assistance. The AI has been paused.`);
+          // 🛡️ [SRE FIX] Queued send
+          await queuedSend(() => interaction.channel.send(`[!] **Human Support Requested**\n${modPing}, <@${interaction.user.id}> needs assistance. The AI has been paused.`));
 
           // Track escalation (🛡️ fire-and-forget)
           db.incrementMetric(interaction.guildId, 'escalated', interaction.user.id).catch(e => console.error('⚠️ Metric error:', e.message));
