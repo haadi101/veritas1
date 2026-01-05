@@ -821,6 +821,11 @@ async function startBot(token, clientId, isMaster = false) {
   }, 2000);
 
   async function logToSheets(spreadsheetId, values) {
+    // 🛡️ [SRE FIX] Backpressure: drop logs if queue is too long (prevents memory bloat)
+    if (sheetQueue.length > 100) {
+      console.warn(`⚠️ Sheet queue overflow (${sheetQueue.length}) - dropping log`);
+      return;
+    }
     // Push to queue instead of executing immediately
     sheetQueue.push({ spreadsheetId, values });
   }
@@ -932,9 +937,9 @@ async function startBot(token, clientId, isMaster = false) {
             const filename = `transcript-${interaction.channel.name}-${Date.now()}.txt`;
             const transcript = new AttachmentBuilder(buffer, { name: filename });
 
-            // Save to file system
+            // Save to file system (async to avoid blocking event loop)
             const filePath = path.join(transcriptDir, filename);
-            fs.writeFileSync(filePath, fullContent);
+            await fs.promises.writeFile(filePath, fullContent);
             console.log(`[NOTE] Transcript saved: ${filePath}`);
 
             if (cfg.logChannelId) {
@@ -1685,8 +1690,8 @@ async function startBot(token, clientId, isMaster = false) {
             const dir = `./data/knowledge_bases/${guildId}`;
             if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-            // Save raw source for future use
-            fs.writeFileSync(path.join(dir, "source.txt"), text);
+            // Save raw source for future use (async to avoid blocking event loop)
+            await fs.promises.writeFile(path.join(dir, "source.txt"), text);
 
             const vectorStore = await FaissStore.fromDocuments(finalDocs, new OpenAIEmbeddings({
               apiKey: process.env.OPENAI_API_KEY,
@@ -1704,7 +1709,7 @@ async function startBot(token, clientId, isMaster = false) {
 
             // [LIST] EXTRACT FACTS for hybrid search (URLs, contracts, etc.) - USING GPT!
             const facts = await extractFactsWithGPT(text);
-            fs.writeFileSync(path.join(dir, "facts.json"), JSON.stringify(facts, null, 2));
+            await fs.promises.writeFile(path.join(dir, "facts.json"), JSON.stringify(facts, null, 2));
 
             // Persist source text to PostgreSQL for auto-rebuild after deployments
             await db.saveKnowledgeSource(guildId, text, facts);

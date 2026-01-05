@@ -6,13 +6,12 @@
  */
 
 import pg from 'pg';
-import dns from 'dns';
-import { promisify } from 'util';
 const { Pool } = pg;
-const dnsLookup = promisify(dns.lookup);
 
 // ============================================================================
-// CONNECTION POOL (with IPv4 resolution)
+// CONNECTION POOL
+// 🛡️ [SRE FIX] Removed manual DNS resolution - pg.Pool handles this natively
+// This prevents "DNS Trap" where bot dies if DB IP changes
 // ============================================================================
 
 let pool = null;
@@ -25,37 +24,25 @@ async function createPool() {
         throw new Error('DATABASE_URL environment variable is not set');
     }
 
-    // Parse the connection string
-    const url = new URL(dbUrl);
-    const hostname = url.hostname;
-
-    console.log(`🔍 Resolving ${hostname} to IPv4...`);
+    console.log(`🔌 Connecting to PostgreSQL...`);
 
     try {
-        // Force IPv4 resolution
-        const { address } = await dnsLookup(hostname, { family: 4 });
-        console.log(`✅ Resolved to IPv4: ${address}`);
-
-        // Create pool with resolved IP address
+        // 🛡️ [SRE FIX] Use connectionString directly - let pg handle DNS
         pool = new Pool({
-            host: address,
-            port: parseInt(url.port) || 5432,
-            database: url.pathname.slice(1), // Remove leading /
-            user: url.username,
-            password: decodeURIComponent(url.password),
+            connectionString: dbUrl,
             ssl: {
-                rejectUnauthorized: false,
-                servername: hostname // Required for SSL certificate validation
+                rejectUnauthorized: false
             },
-            max: 5,                        // 🛡️ Safe for Supabase Free Tier (~15 transaction pool connections)
-            idleTimeoutMillis: 10000,      // 🛡️ Close idle connections faster (10s vs 30s)
+            max: 5,                        // 🛡️ Safe for Supabase Free Tier
+            idleTimeoutMillis: 10000,      // 🛡️ Close idle connections faster
             connectionTimeoutMillis: 5000, // 🛡️ Fail fast if DB overloaded
-            allowExitOnIdle: true,         // 🛡️ Allow pool to shrink to 0 when idle
+            allowExitOnIdle: true,         // 🛡️ Allow pool to shrink to 0
         });
 
+        console.log(`✅ PostgreSQL pool created`);
         return pool;
     } catch (err) {
-        console.error(`🔴 Failed to resolve ${hostname} to IPv4:`, err.message);
+        console.error(`🔴 Failed to create pool:`, err.message);
         throw err;
     }
 }
