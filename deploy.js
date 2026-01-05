@@ -15,7 +15,7 @@ import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import * as db from './db-postgres.js';
 import { readJSON, writeJSON } from "./file.js";
 import { PROJECT_CONFIG, WORKSPACES_FILE, RULES_FILE, USAGE_FILE } from "./config.js";
-import { detectGreeting, sendSmart } from "./util.js";
+import { detectGreeting, sendSmart, queuedSend } from "./util.js";
 import { initKnowledgeBase, getAnswerFromKnowledgeBase, generateAutoConfig, loadServerConfig, checkRateLimit, extractFactsWithGPT, generateTicketSummary } from "./knowledge.js";
 import { startArchiver } from "./transcript-archiver.js";
 
@@ -105,44 +105,8 @@ setInterval(() => {
   }
 }, MEMBER_CACHE_TTL); // Sweep every 5 minutes
 
-// ============= 🛡️ [SRE FIX 3] DISCORD API RATE LIMIT QUEUE =============
-// Throttles channel.send() and sendTyping() to ~40 req/sec (under Discord's 50/sec limit)
-// NEVER queue interaction.reply() - Discord has 3-second timeout for those!
-const apiQueue = [];
-let isProcessingApi = false;
-const API_INTERVAL_MS = 25; // ~40 req/sec
-
-async function processApiQueue() {
-  if (isProcessingApi || apiQueue.length === 0) return;
-  isProcessingApi = true;
-
-  while (apiQueue.length > 0) {
-    const { fn, resolve, reject } = apiQueue.shift();
-    try {
-      const result = await fn();
-      resolve(result);
-    } catch (err) {
-      reject(err);
-    }
-    await new Promise(r => setTimeout(r, API_INTERVAL_MS));
-  }
-
-  isProcessingApi = false;
-}
-
-/**
- * Queue a Discord API call to prevent rate limiting.
- * Use for: channel.send(), channel.sendTyping()
- * DO NOT use for: interaction.reply(), interaction.deferReply()
- * @param {Function} fn - Async function that makes the API call
- * @returns {Promise} - Resolves with the API call result
- */
-function queuedSend(fn) {
-  return new Promise((resolve, reject) => {
-    apiQueue.push({ fn, resolve, reject });
-    processApiQueue();
-  });
-}
+// 🛡️ [SRE FIX 3] Queue now imported from util.js (queuedSend)
+// This ensures ALL Discord API calls (including sendSmart) go through ONE global queue
 
 // Helper: Get cached member
 async function getCachedMember(guild, userId) {
@@ -757,7 +721,7 @@ async function startBot(token, clientId, isMaster = false) {
         // Check if client is suspended
         if (ws.suspended) {
           if (isTicketChannel(msg.channel) || msg.channel.id === cfg.supportChannelId) {
-            await msg.channel.send("🔴 **Service Suspended.** Please contact support to resume service.");
+            await queuedSend(() => msg.channel.send("🔴 **Service Suspended.** Please contact support to resume service."));
           }
           return;
         }
@@ -766,7 +730,7 @@ async function startBot(token, clientId, isMaster = false) {
       const used = getUsage(guild.id);
       if (used >= cfg.monthlyLimit) {
         if (isTicketChannel(msg.channel) || msg.channel.id === cfg.supportChannelId) {
-          await msg.channel.send("[X] **Monthly Limit Reached.** Please contact the administrator.");
+          await queuedSend(() => msg.channel.send("[X] **Monthly Limit Reached.** Please contact the administrator."));
         }
         return;
       }
@@ -1231,12 +1195,12 @@ async function startBot(token, clientId, isMaster = false) {
           new ButtonBuilder().setCustomId("close_ticket_prompt").setLabel("Close").setStyle(ButtonStyle.Danger)
         );
 
-        await ticket.send({ content: `Welcome <@${member.id}>!\n**Issue:** ${issue}`, components: [row] });
+        await queuedSend(() => ticket.send({ content: `Welcome <@${member.id}>!\n**Issue:** ${issue}`, components: [row] }));
         await interaction.editReply(`🎫 Ticket created: <#${ticket.id}>`);
 
         // Wrap AI processing in try-catch so failures don't leave user hanging
         try {
-          await ticket.sendTyping();
+          await queuedSend(() => ticket.sendTyping());
 
           // Generate AI topic summary and sentiment
           const { summary, sentiment } = await generateTicketSummary(issue);
@@ -1259,9 +1223,9 @@ async function startBot(token, clientId, isMaster = false) {
         } catch (aiError) {
           console.error(`🔴 AI Response Error in ticket ${ticket.id}:`, aiError.message);
           // Send fallback message so user isn't left hanging
-          await ticket.send({
+          await queuedSend(() => ticket.send({
             content: `**⚠️ I encountered an issue processing your request.**\n\nDon't worry - your ticket is open! A human will assist you shortly.\n\n*Error: ${aiError.message.slice(0, 100)}*`
-          }).catch(() => { });
+          })).catch(() => { });
           // Still create the ticket in DB with fallback values
           await db.createTicket(ticket.id, guild.id, member.id, "AI Error - Manual Review", "high_risk").catch(() => { });
           await db.addMessage(ticket.id, "user", issue, member.id, member.user.tag).catch(() => { });
@@ -1648,7 +1612,7 @@ async function startBot(token, clientId, isMaster = false) {
             .setDescription("Click the button below to open a support ticket.")
             .setColor(0x5865F2);
           await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-          await channel.send({ embeds: [embed], components: [row] });
+          await queuedSend(() => channel.send({ embeds: [embed], components: [row] }));
           await interaction.editReply({ content: "Setup complete!" });
         }
 
