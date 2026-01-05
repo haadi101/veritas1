@@ -162,6 +162,8 @@ export async function initDB() {
         await query(`CREATE INDEX IF NOT EXISTS idx_tickets_user ON tickets(user_id);`);
         await query(`CREATE INDEX IF NOT EXISTS idx_tickets_guild_user ON tickets(guild_id, user_id);`);
         await query(`CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp);`);
+        // 🛡️ [SRE FIX] Missing index on messages.user_id for /user-history and /search-transcripts
+        await query(`CREATE INDEX IF NOT EXISTS idx_messages_user ON messages(user_id);`);
 
         // 🛡️ [SRE FIX] GIN index for fast fuzzy search on message content
         // Prevents full table scan on /search-transcripts command
@@ -663,7 +665,7 @@ export async function getAllTicketsForRegistry(guildId, filter = 'all', page = 0
 // CSV EXPORT
 // ============================================================================
 
-export async function exportTicketsCSV(guildId, filter = 'all') {
+export async function exportTicketsCSV(guildId, filter = 'all', limit = 5000) {
     let whereClause = 'WHERE t.guild_id = $1';
     const params = [guildId];
 
@@ -690,7 +692,8 @@ export async function exportTicketsCSV(guildId, filter = 'all') {
         LEFT JOIN messages m ON t.channel_id = m.channel_id
         ${whereClause}
         ORDER BY t.created_at DESC, m.timestamp ASC
-    `, params);
+        LIMIT $${params.length + 1}
+    `, [...params, limit]);
 
     const header = 'Ticket ID,Ticket Owner,Ticket Created,Ticket Closed,Status,Topic,Sentiment,Message Role,Message Author,Message Time,Message Content\n';
 
@@ -888,5 +891,8 @@ setInterval(async () => {
 // Graceful shutdown
 process.on('SIGTERM', async () => {
     console.log('Closing database pool...');
-    await pool.end();
+    // 🛡️ [SRE FIX] Null check - pool may not exist if DB never connected
+    if (pool) {
+        await pool.end();
+    }
 });

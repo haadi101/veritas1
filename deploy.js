@@ -814,9 +814,13 @@ async function startBot(token, clientId, isMaster = false) {
     const task = sheetQueue.shift();
 
     try {
-      await executeLogToSheets(task.spreadsheetId, task.values);
+      // 🛡️ [SRE FIX] Add timeout to prevent hung requests from blocking queue forever
+      await Promise.race([
+        executeLogToSheets(task.spreadsheetId, task.values),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Sheet timeout (10s)')), 10000))
+      ]);
     } catch (err) {
-      console.error("⚠️ Queue Processing Error:", err);
+      console.error("⚠️ Queue Processing Error:", err.message);
     } finally {
       isProcessingQueue = false;
     }
@@ -966,7 +970,14 @@ async function startBot(token, clientId, isMaster = false) {
             await interaction.channel.setArchived(true);
           } else {
             // Fallback for legacy channel-based tickets
-            setTimeout(() => interaction.channel.delete().catch(() => { }), 3000);
+            // 🛡️ [SRE FIX] Log deletion errors instead of silent catch
+            setTimeout(async () => {
+              try {
+                await interaction.channel.delete();
+              } catch (err) {
+                console.error(`⚠️ Failed to delete channel ${interaction.channel.id}: ${err.message}`);
+              }
+            }, 3000);
           }
         }
         if (interaction.customId === "close_ticket_cancel") {
@@ -2229,9 +2240,9 @@ async function startEscalationAlerts() {
         const cfg = getConfig(guildId);
         if (!cfg.logChannelId) continue;
 
-        // Find the bot client for this guild
+        // Find the bot client for this guild (🛡️ FIXED: was activeBots, should be clients)
         let client = null;
-        for (const [id, c] of activeBots.entries()) {
+        for (const [token, c] of clients.entries()) {
           if (c.guilds.cache.has(guildId)) {
             client = c;
             break;
