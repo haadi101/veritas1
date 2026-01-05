@@ -47,9 +47,10 @@ async function createPool() {
                 rejectUnauthorized: false,
                 servername: hostname // Required for SSL certificate validation
             },
-            max: 20,
-            idleTimeoutMillis: 30000,
-            connectionTimeoutMillis: 10000,
+            max: 5,                        // 🛡️ Safe for Supabase Free Tier (~15 transaction pool connections)
+            idleTimeoutMillis: 10000,      // 🛡️ Close idle connections faster (10s vs 30s)
+            connectionTimeoutMillis: 5000, // 🛡️ Fail fast if DB overloaded
+            allowExitOnIdle: true,         // 🛡️ Allow pool to shrink to 0 when idle
         });
 
         return pool;
@@ -168,6 +169,9 @@ export async function initDB() {
         await query(`CREATE INDEX IF NOT EXISTS idx_tickets_guild ON tickets(guild_id);`);
         await query(`CREATE INDEX IF NOT EXISTS idx_tickets_closed ON tickets(closed_at);`);
         await query(`CREATE INDEX IF NOT EXISTS idx_messages_channel ON messages(channel_id);`);
+        // 🛡️ [SRE FIX 7] Missing indexes for /user-history and /user-stats queries
+        await query(`CREATE INDEX IF NOT EXISTS idx_tickets_user ON tickets(user_id);`);
+        await query(`CREATE INDEX IF NOT EXISTS idx_tickets_guild_user ON tickets(guild_id, user_id);`);
         await query(`CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp);`);
 
         console.log('✅ Supabase PostgreSQL tables ready.');
@@ -239,6 +243,11 @@ export async function softDeleteTicket(channelId) {
 }
 
 export async function hardDeleteTicket(channelId) {
+    // 🛡️ [SRE FIX 6] Ensure pool exists before connecting (prevents crash if DB not initialized)
+    if (!pool) {
+        await createPool();
+    }
+
     // Transaction: delete both ticket and messages
     const client = await pool.connect();
     try {
@@ -286,30 +295,34 @@ export async function clearHistory(channelId) {
 // ============================================================================
 
 export async function incrementMetric(guildId, metric, userId = null) {
+    // 🛡️ [SRE FIX 5] ATOMIC operation - prevents race condition where concurrent requests lose userId
+    // Old pattern: READ users → modify in JS → WRITE (race: two concurrent reads get same stale data)
+    // New pattern: Single atomic SQL that handles everything server-side
     const period = "current";
 
-    // Get current data
-    const result = await query(
-        `SELECT users, count FROM analytics WHERE guild_id = $1 AND metric = $2 AND period = $3`,
-        [guildId, metric, period]
-    );
-
-    let users = [];
-    if (result.rows[0]) {
-        users = result.rows[0].users || [];
+    if (userId) {
+        // Atomic: Increment count AND add userId if not already in array
+        await query(`
+            INSERT INTO analytics (guild_id, metric, period, count, users)
+            VALUES ($1, $2, $3, 1, $4::jsonb)
+            ON CONFLICT (guild_id, metric, period) 
+            DO UPDATE SET 
+                count = analytics.count + 1,
+                users = CASE 
+                    WHEN NOT (analytics.users @> $4::jsonb) 
+                    THEN analytics.users || $4::jsonb 
+                    ELSE analytics.users 
+                END
+        `, [guildId, metric, period, JSON.stringify([userId])]);
+    } else {
+        // No userId - just increment count
+        await query(`
+            INSERT INTO analytics (guild_id, metric, period, count, users)
+            VALUES ($1, $2, $3, 1, '[]'::jsonb)
+            ON CONFLICT (guild_id, metric, period) 
+            DO UPDATE SET count = analytics.count + 1
+        `, [guildId, metric, period]);
     }
-
-    if (userId && !users.includes(userId)) {
-        users.push(userId);
-    }
-
-    await query(
-        `INSERT INTO analytics (guild_id, metric, period, count, users)
-         VALUES ($1, $2, $3, 1, $4::jsonb)
-         ON CONFLICT (guild_id, metric, period) 
-         DO UPDATE SET count = analytics.count + 1, users = $4::jsonb`,
-        [guildId, metric, period, JSON.stringify(users)]
-    );
 }
 
 export async function trackQuery(guildId, queryText) {

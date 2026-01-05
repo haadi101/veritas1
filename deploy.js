@@ -79,6 +79,71 @@ const ROLE_CACHE_TTL = 300000; // 5 minutes
 let rateLimitCount = 0;
 let rateLimitWarnings = 0;
 
+// 🛡️ [SRE FIX 4] Periodic cache sweep (replaces per-entry setTimeout timers)
+// Prevents memory bloat from thousands of dangling setTimeout timers
+setInterval(() => {
+  const now = Date.now();
+  let memberCleared = 0;
+  let roleCleared = 0;
+
+  for (const [key, val] of memberCache) {
+    if (now - val.timestamp > MEMBER_CACHE_TTL) {
+      memberCache.delete(key);
+      memberCleared++;
+    }
+  }
+
+  for (const [key, val] of roleCache) {
+    if (now - val.timestamp > ROLE_CACHE_TTL) {
+      roleCache.delete(key);
+      roleCleared++;
+    }
+  }
+
+  if (memberCleared > 0 || roleCleared > 0) {
+    console.log(`[CACHE] Swept ${memberCleared} members, ${roleCleared} roles`);
+  }
+}, MEMBER_CACHE_TTL); // Sweep every 5 minutes
+
+// ============= 🛡️ [SRE FIX 3] DISCORD API RATE LIMIT QUEUE =============
+// Throttles channel.send() and sendTyping() to ~40 req/sec (under Discord's 50/sec limit)
+// NEVER queue interaction.reply() - Discord has 3-second timeout for those!
+const apiQueue = [];
+let isProcessingApi = false;
+const API_INTERVAL_MS = 25; // ~40 req/sec
+
+async function processApiQueue() {
+  if (isProcessingApi || apiQueue.length === 0) return;
+  isProcessingApi = true;
+
+  while (apiQueue.length > 0) {
+    const { fn, resolve, reject } = apiQueue.shift();
+    try {
+      const result = await fn();
+      resolve(result);
+    } catch (err) {
+      reject(err);
+    }
+    await new Promise(r => setTimeout(r, API_INTERVAL_MS));
+  }
+
+  isProcessingApi = false;
+}
+
+/**
+ * Queue a Discord API call to prevent rate limiting.
+ * Use for: channel.send(), channel.sendTyping()
+ * DO NOT use for: interaction.reply(), interaction.deferReply()
+ * @param {Function} fn - Async function that makes the API call
+ * @returns {Promise} - Resolves with the API call result
+ */
+function queuedSend(fn) {
+  return new Promise((resolve, reject) => {
+    apiQueue.push({ fn, resolve, reject });
+    processApiQueue();
+  });
+}
+
 // Helper: Get cached member
 async function getCachedMember(guild, userId) {
   const key = `${guild.id}-${userId}`;
@@ -91,10 +156,7 @@ async function getCachedMember(guild, userId) {
   try {
     const member = await guild.members.fetch(userId);
     memberCache.set(key, { member, timestamp: Date.now() });
-
-    // Auto-cleanup old entries
-    setTimeout(() => memberCache.delete(key), MEMBER_CACHE_TTL);
-
+    // 🛡️ [SRE FIX 4] Removed setTimeout - using periodic sweep instead
     return member;
   } catch (error) {
     console.error(`Failed to fetch member ${userId}:`, error.message);
@@ -115,7 +177,7 @@ async function getCachedRole(guild, roleId) {
     const role = await guild.roles.fetch(roleId);
     if (role) {
       roleCache.set(key, { role, timestamp: Date.now() });
-      setTimeout(() => roleCache.delete(key), ROLE_CACHE_TTL);
+      // 🛡️ [SRE FIX 4] Removed setTimeout - using periodic sweep instead
     }
     return role;
   } catch (error) {
@@ -726,9 +788,9 @@ async function startBot(token, clientId, isMaster = false) {
         if (isLocked) return;
 
         if (detectGreeting(text)) {
-          await msg.channel.sendTyping();
+          await queuedSend(() => msg.channel.sendTyping());
           await new Promise(r => setTimeout(r, 600));
-          await msg.channel.send(`Hello <@${msg.author.id}> — I'm here. How can I help?`);
+          await queuedSend(() => msg.channel.send(`Hello <@${msg.author.id}> — I'm here. How can I help?`));
           bumpUsage(guild.id);
           return;
         }
@@ -736,18 +798,17 @@ async function startBot(token, clientId, isMaster = false) {
         const rule = applyRules(text, cfg);
         if (rule) {
           if (rule.action === "tag_mod") {
-            await msg.channel.send(`Flagging for review <@&${cfg.modRoleId}>.`);
+            await queuedSend(() => msg.channel.send(`Flagging for review <@&${cfg.modRoleId}>.`));
             await db.incrementMetric(guild.id, 'escalated', msg.author.id);
           }
-          else if (rule.action === "reply" && rule.text) await msg.channel.send(rule.text);
+          else if (rule.action === "reply" && rule.text) await queuedSend(() => msg.channel.send(rule.text));
         }
 
-        await msg.channel.sendTyping();
+        await queuedSend(() => msg.channel.sendTyping());
 
-        // [TIME]️ Check per-user rate limit
         const rateCheck = checkRateLimit(msg.author.id);
         if (!rateCheck.allowed) {
-          await sendSmart(msg.channel, `[TIME]️ **Slow down!** You've reached the query limit (10/minute). Try again in ${rateCheck.resetIn} seconds.`);
+          await queuedSend(() => sendSmart(msg.channel, `[TIME]️ **Slow down!** You've reached the query limit (10/minute). Try again in ${rateCheck.resetIn} seconds.`));
           return;
         }
 
