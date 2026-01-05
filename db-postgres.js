@@ -37,9 +37,11 @@ async function createPool() {
             idleTimeoutMillis: 10000,      // 🛡️ Close idle connections faster
             connectionTimeoutMillis: 5000, // 🛡️ Fail fast if DB overloaded
             allowExitOnIdle: true,         // 🛡️ Allow pool to shrink to 0
+            application_name: 'veritas-bot', // 🛡️ [SRE FIX] Better debugging in Supabase
+            statement_timeout: 10000,      // 🛡️ [SRE FIX] Kill queries after 10s (prevents hung connections)
         });
 
-        console.log(`✅ PostgreSQL pool created`);
+        console.log(`✅ PostgreSQL pool created (statement_timeout: 10s)`);
         return pool;
     } catch (err) {
         console.error(`🔴 Failed to create pool:`, err.message);
@@ -160,6 +162,17 @@ export async function initDB() {
         await query(`CREATE INDEX IF NOT EXISTS idx_tickets_user ON tickets(user_id);`);
         await query(`CREATE INDEX IF NOT EXISTS idx_tickets_guild_user ON tickets(guild_id, user_id);`);
         await query(`CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp);`);
+
+        // 🛡️ [SRE FIX] GIN index for fast fuzzy search on message content
+        // Prevents full table scan on /search-transcripts command
+        try {
+            await query(`CREATE EXTENSION IF NOT EXISTS pg_trgm;`);
+            await query(`CREATE INDEX IF NOT EXISTS idx_messages_content_trgm ON messages USING gin (content gin_trgm_ops);`);
+            console.log('✅ GIN trigram index created for fuzzy search');
+        } catch (trgmErr) {
+            // pg_trgm may not be available on all Supabase tiers
+            console.warn('⚠️ Could not create GIN trigram index (pg_trgm extension):', trgmErr.message);
+        }
 
         console.log('✅ Supabase PostgreSQL tables ready.');
     } catch (err) {

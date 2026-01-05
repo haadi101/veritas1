@@ -763,7 +763,8 @@ async function startBot(token, clientId, isMaster = false) {
         if (rule) {
           if (rule.action === "tag_mod") {
             await queuedSend(() => msg.channel.send(`Flagging for review <@&${cfg.modRoleId}>.`));
-            await db.incrementMetric(guild.id, 'escalated', msg.author.id);
+            // 🛡️ [SRE FIX] Fire-and-forget - don't block on DB writes
+            db.incrementMetric(guild.id, 'escalated', msg.author.id).catch(e => console.error('⚠️ Metric error:', e.message));
           }
           else if (rule.action === "reply" && rule.text) await queuedSend(() => msg.channel.send(rule.text));
         }
@@ -781,8 +782,9 @@ async function startBot(token, clientId, isMaster = false) {
 
         await sendSmart(msg.channel, `**${bot.user.username}:** ${answer}`);
         await db.addMessage(msg.channel.id, "assistant", answer, bot.user.id, bot.user.tag);
-        await db.trackQuery(guild.id, text);
-        await db.incrementMetric(guild.id, 'answered', msg.author.id);
+        // 🛡️ [SRE FIX] Fire-and-forget - don't block on DB writes (analytics)
+        db.trackQuery(guild.id, text).catch(e => console.error('⚠️ Query tracking error:', e.message));
+        db.incrementMetric(guild.id, 'answered', msg.author.id).catch(e => console.error('⚠️ Metric error:', e.message));
         bumpUsage(guild.id);
 
         // Google Sheets Logging
@@ -980,8 +982,8 @@ async function startBot(token, clientId, isMaster = false) {
           const modPing = cfg.modRoleId ? `<@&${cfg.modRoleId}>` : "@Moderators";
           await interaction.channel.send(`[!] **Human Support Requested**\n${modPing}, <@${interaction.user.id}> needs assistance. The AI has been paused.`);
 
-          // Track escalation
-          await db.incrementMetric(interaction.guildId, 'escalated', interaction.user.id);
+          // Track escalation (🛡️ fire-and-forget)
+          db.incrementMetric(interaction.guildId, 'escalated', interaction.user.id).catch(e => console.error('⚠️ Metric error:', e.message));
 
           // Update button to show ticket is locked
           const row = new ActionRowBuilder().addComponents(
