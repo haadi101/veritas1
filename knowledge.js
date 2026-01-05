@@ -1103,6 +1103,101 @@ ${slangExamples || "None defined"}
     }
 }
 
+// --- [AI] INTELLIGENT MESSAGE CLASSIFIER ---
+/**
+ * Uses LLM to classify messages and extract actual questions from greeting-prefixed messages.
+ * Works for ANY language, ANY greeting style, ANY cultural variation.
+ * 
+ * Examples:
+ *   "Gm, what is the website?" → { type: "QUESTION", extractedQuestion: "what is the website?" }
+ *   "Bonjour! Comment ça marche?" → { type: "QUESTION", extractedQuestion: "Comment ça marche?" }
+ *   "Gm" → { type: "GREETING", extractedQuestion: null }
+ * 
+ * @param {string} message - The user's message
+ * @returns {Promise<{ type: 'GREETING'|'QUESTION'|'CHITCHAT', extractedQuestion: string|null, greeting: string|null }>}
+ */
+async function classifyMessage(message) {
+    if (!message || message.trim().length === 0) {
+        return { type: 'GREETING', extractedQuestion: null, greeting: null };
+    }
+
+    try {
+        const prompt = `Classify this user message and extract any actual question.
+
+MESSAGE: "${message}"
+
+CLASSIFICATION RULES:
+1. GREETING: Message is ONLY a greeting/salutation with NO question (e.g., "Hi", "Gm", "Hello everyone", "Bonjour", "مرحبا")
+2. CHITCHAT: Casual conversation with no real question (e.g., "How are you?", "Thanks!", "Nice to meet you", "lol")
+3. QUESTION: Contains an actual question or request - even if it STARTS with a greeting
+
+IMPORTANT: If message starts with a greeting BUT contains a question, classify as QUESTION and extract ONLY the question.
+
+OUTPUT JSON ONLY:
+{
+  "type": "GREETING or CHITCHAT or QUESTION",
+  "extractedQuestion": "The question without greeting prefix, or null",
+  "greeting": "The greeting that was stripped, or null"
+}
+
+Examples:
+- "Gm, what is the website?" → {"type":"QUESTION","extractedQuestion":"what is the website?","greeting":"Gm"}
+- "Bonjour, pouvez-vous m'aider?" → {"type":"QUESTION","extractedQuestion":"pouvez-vous m'aider?","greeting":"Bonjour"}
+- "Gm" → {"type":"GREETING","extractedQuestion":null,"greeting":"Gm"}
+- "What are the fees?" → {"type":"QUESTION","extractedQuestion":"What are the fees?","greeting":null}
+
+OUTPUT ONLY VALID JSON:`;
+
+        const response = await invokeWithBackoff(getModel("gpt-4o-mini"), [{ role: "user", content: prompt }]);
+        const content = response.content.trim();
+
+        const jsonMatch = content.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+            const result = JSON.parse(jsonMatch[0]);
+            console.log(`[AI] MESSAGE CLASSIFIER: Type=[${result.type}] Question=[${result.extractedQuestion || 'none'}]`);
+            return {
+                type: result.type || 'QUESTION',
+                extractedQuestion: result.extractedQuestion || null,
+                greeting: result.greeting || null
+            };
+        }
+    } catch (e) {
+        console.error("⚠️ Message classifier failed:", e.message);
+    }
+
+    // Fallback: treat as question to be safe
+    return { type: 'QUESTION', extractedQuestion: message, greeting: null };
+}
+
+/**
+ * Generates a contextual greeting/chitchat response using LLM.
+ * Responds in the same language and style as the user.
+ * 
+ * @param {string} message - The user's message (greeting or chitchat)
+ * @param {string} projectName - The project name for context
+ * @param {string} type - 'GREETING' or 'CHITCHAT'
+ * @returns {Promise<string>} A friendly response
+ */
+async function generateSocialResponse(message, projectName, type) {
+    try {
+        const prompt = `You are a friendly support bot for "${projectName}".
+The user said: "${message}"
+
+This is ${type === 'GREETING' ? 'a greeting' : 'casual chitchat'}. Respond with a SHORT, friendly message (1-2 sentences max) that:
+1. Matches the user's language and energy
+2. ${type === 'GREETING' ? 'Offers to help with questions' : 'Acknowledges what they said'}
+3. Uses appropriate emoji
+
+Respond ONLY with the message, nothing else:`;
+
+        const response = await invokeWithBackoff(getModel("gpt-4o-mini"), [{ role: "user", content: prompt }]);
+        return response.content.trim();
+    } catch (e) {
+        console.error("⚠️ Social response generation failed:", e.message);
+        return `Hello! 👋 How can I help you with ${projectName} today?`;
+    }
+}
+
 export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId) {
     return limitConcurrency(async () => {
         try {
@@ -1114,9 +1209,26 @@ export async function getAnswerFromKnowledgeBase(question, memory, cfg, guildId)
             touchStore(guildId);
 
             // ---------------------------------------------------------
+            // [AI] INTELLIGENT MESSAGE CLASSIFICATION
+            // Uses LLM to detect greetings/chitchat vs actual questions
+            // Works for ANY language, ANY greeting style
+            // ---------------------------------------------------------
+            const classification = await classifyMessage(question);
+
+            // Handle pure greetings and chitchat immediately (no KB search needed)
+            if (classification.type === 'GREETING' || classification.type === 'CHITCHAT') {
+                console.log(`[AI] ${classification.type} detected - generating social response`);
+                const projectName = cfg.projectName || "the platform";
+                return await generateSocialResponse(question, projectName, classification.type);
+            }
+
+            // Use extracted question (with greeting stripped) for processing
+            const actualQuestion = classification.extractedQuestion || question;
+
+            // ---------------------------------------------------------
             // [SHIELD]️ PROMPT INJECTION GUARD
             // ---------------------------------------------------------
-            const sanitizedQuestion = sanitizeUserInput(question);
+            const sanitizedQuestion = sanitizeUserInput(actualQuestion);
 
             // ---------------------------------------------------------
             // MERGE PER-SERVER CONFIG (if exists)
@@ -1213,38 +1325,16 @@ Content: ${r.pageContent}
             // STEP 3: REASONING (Generate Answer)
             // ---------------------------------------------------------
 
-            // [STOP] BYPASS CHECK: Don't use Fast Lane for greetings, meta-questions, or chitchat
+            // Note: Greetings and chitchat are already handled by classifyMessage() above
+            // At this point, we know we have an actual QUESTION to answer
+
             const lowerQuestion = sanitizedQuestion.toLowerCase().trim();
-            const isGreeting = /^(hi|hello|hey|yo|sup|greetings|good morning|good afternoon|good evening|howdy|hola|what'?s up)[\s!?.]*$/i.test(lowerQuestion);
+
+            // Meta questions about the bot itself (use Reasoning Lane with full system prompt)
             const isMetaQuestion = /^(who are you|what are you|what can you do|how do you work|tell me about yourself|introduce yourself|what is your name|what'?s your name)[\s!?.]*$/i.test(lowerQuestion);
 
-            // [TALK]️ CHITCHAT DETECTION: Casual conversation that doesn't need KB search
-            const isChitchat = /^(how are you|how'?s it going|how do you do|how are you doing|are you okay|you good|what'?s good|how'?s your day|nice to meet you|thanks|thank you|goodbye|bye|see you|good night|gn|have a good day|have a nice day|take care|cheers|cool|okay|ok|great|awesome|nice|lol|haha|hehe)[\s!?.]*$/i.test(lowerQuestion);
-
-            // 🎭 DIRECT RESPONSES for chitchat (no KB search needed)
-            if (isChitchat) {
-                console.log("[MSG] CHITCHAT: Responding directly without KB search");
-                const projectName = cfg.projectName || "the platform";
-
-                // Friendly responses based on type
-                if (/how are you|how'?s it going|how do you do|how are you doing/i.test(lowerQuestion)) {
-                    return `I'm doing great, thanks for asking! 😊 I'm here to help you with any questions about ${projectName}. What would you like to know?`;
-                }
-                if (/thanks|thank you|cheers/i.test(lowerQuestion)) {
-                    return `You're welcome! Let me know if you have any other questions about ${projectName}. 👍`;
-                }
-                if (/goodbye|bye|see you|good night|gn|take care|have a (good|nice) day/i.test(lowerQuestion)) {
-                    return `Goodbye! Feel free to come back anytime if you have more questions. Take care! 👋`;
-                }
-                if (/nice to meet you/i.test(lowerQuestion)) {
-                    return `Nice to meet you too! I'm here to help with any questions about ${projectName}. What can I assist you with?`;
-                }
-                // Generic acknowledgment
-                return `Got it! Is there anything specific about ${projectName} I can help you with?`;
-            }
-
-            // [START] FAST LANE: For simple factual queries (NOT greetings or meta-questions)
-            if (analysis.query_type === "FACTUAL" && !isGreeting && !isMetaQuestion) {
+            // [START] FAST LANE: For simple factual queries (NOT meta-questions)
+            if (analysis.query_type === "FACTUAL" && !isMetaQuestion) {
                 console.log("[START] FAST LANE: Using direct extraction for factual query");
 
                 const fastPrompt = `You are a helpful assistant. Answer the user's question directly using ONLY the information in the CONTEXT below.
@@ -1274,8 +1364,7 @@ Answer:`;
                 return fastAnswer;
             }
 
-            // Log if bypassing Fast Lane
-            if (isGreeting) console.log("👋 GREETING DETECTED: Using Reasoning Lane with system prompt");
+            // Log if using Reasoning Lane
             if (isMetaQuestion) console.log("[BOT] META QUESTION: Using Reasoning Lane with system prompt");
 
             // [AI] REASONING LANE: For complex queries, use full analysis
