@@ -1056,40 +1056,52 @@ export async function analyzeQuery(query, cfg) {
             .map(([slang, meaning]) => `"${slang}" = ${meaning}`)
             .join("\n");
 
+        // --- [FIX] UPGRADED ROUTER PROMPT ---
+        // Uses CONCEPTUAL REASONING rules (Time, Math, Conditions) instead of just keywords
+        // This prevents "Advisor Vesting" from being classified as FACTUAL
         const prompt = `
-You are a Semantic Router for a ${domain} AI Assistant.
+You are the semantic router for a ${domain} AI support bot.
+Your job is to classify the user's query into one of two pipelines: "FACTUAL" or "REASONING".
+
 User Query: "${query}"
 
-### INTENT DEFINITIONS
-${Object.entries(intents).map(([k, v]) => `- ${k}: ${v}`).join("\n")}
+### CLASSIFICATION RULES:
 
-### ENTITY CATEGORIES
-${Object.entries(entities).map(([k, v]) => `- ${k}: ${Array.isArray(v) ? v.join(", ") : v}`).join("\n")}
+**OUTPUT "FACTUAL" ONLY IF:**
+1. The user asks for a static link (Website, Twitter, Discord).
+2. The user asks for a simple definition (What is X?).
+3. The user asks for a Contract Address (CA) or Ticker.
+*Examples:* "What is the website?", "CA?", "Twitter link?", "Who is the founder?"
+
+**OUTPUT "REASONING" IF THE QUERY INVOLVES:**
+1. **Time & Schedules:** Vesting, unlocks, dates, delays, "when will I get...", timelines, allocations over time.
+2. **Math & Numbers:** Calculations, points formulas, conversion rates, fees, percentages, "how much".
+3. **Conditions & Rules:** "What happens if...", "Why did I lose...", "How does X work?", "Can I...".
+4. **Specific Roles:** Questions about specific user types (Advisors, Whales, VIPs, Team, Investors).
+5. **Troubleshooting:** "My transaction failed", "I can't claim", "Sync error", "disappeared".
+6. **Comparisons:** "What's the difference between...", "Which is better...".
+
+### ENTITY CATEGORIES (For reference)
+${Object.entries(entities).map(([k, v]) => `- ${k}: ${Array.isArray(v) ? v.join(", ") : v}`).join("\n") || "None defined"}
 
 ### SLANG DICTIONARY (Translate these!)
 ${slangExamples || "None defined"}
 
-### INSTRUCTIONS
-1. **FIRST: Classify Query Type**
-   - **FACTUAL**: Simple lookups (URLs, names, dates, definitions, "what is X", "where is Y", contact info, links)
-   - **REASONING**: Complex logic, conditionals, calculations, "if/then", comparisons, "why", "how does X work"
-   
+### INSTRUCTIONS:
+1. Classify query_type FIRST using the rules above.
 2. If the query contains SLANG, translate it to technical terms.
-3. Determine the INTENT from the definitions above.
-4. Extract KEY ENTITIES and map them to a Category.
-5. Generate 5-8 SYNONYMS including:
-   - Technical equivalents (e.g., "Oil" -> "CL/USD", "Crude")
-   - Parent category terms (e.g., "TSLA" -> "Stocks", "Day Trading")
-   - Related mechanics (e.g., for trading: "Opening Fee", "Leverage")
-   - Add "General {Category} Rules" for specific entities
+3. Determine the INTENT (TECHNICAL, MECHANICS, TOKENOMICS, TROUBLESHOOTING, GENERAL).
+4. Rate COMPLEXITY from 1-10 (1=simple fact, 10=multi-step reasoning).
+5. Generate 5-8 SYNONYMS for the search.
 
-### OUTPUT JSON ONLY
+### OUTPUT JSON ONLY:
 {
-  "query_type": "FACTUAL or REASONING",
+  "query_type": "FACTUAL" | "REASONING",
   "intent": "ONE_OF_THE_INTENTS",
   "entities": ["ExtractedEntity1", "ExtractedEntity2"],
   "category": "EntityCategory",
-  "synonyms": ["Synonym1", "Synonym2", "Synonym3", "Synonym4", "Synonym5"]
+  "synonyms": ["Synonym1", "Synonym2", "Synonym3", "Synonym4", "Synonym5"],
+  "complexity_score": 1-10
 }
 `;
         const response = await invokeWithBackoff(getModel("gpt-4o-mini"), [{ role: "user", content: prompt }]);
@@ -1097,13 +1109,22 @@ ${slangExamples || "None defined"}
         const jsonMatch = content.match(/\{.*\}/s);
         if (jsonMatch) {
             const result = JSON.parse(jsonMatch[0]);
-            console.log(`[AI] ROUTER: Type=[${result.query_type || 'REASONING'}] Intent=[${result.intent}] Entities=[${result.entities?.join(", ") || "None"}]`);
+
+            // --- [FIX] PARANOID COMPLEXITY CHECK ---
+            // If the LLM thinks it's even slightly complex, force REASONING
+            // This prevents edge cases like "Advisor Vesting" slipping through
+            if (result.complexity_score >= 4) {
+                result.query_type = "REASONING";
+                console.log(`[AI] ROUTER: Complexity ${result.complexity_score} >= 4, forcing REASONING`);
+            }
+
+            console.log(`[AI] ROUTER: Type=[${result.query_type || 'REASONING'}] Intent=[${result.intent}] Complexity=[${result.complexity_score}] Entities=[${result.entities?.join(", ") || "None"}]`);
             return result;
         }
-        return { query_type: "REASONING", intent: "TECHNICAL", entities: [], category: "General", synonyms: [] };
+        return { query_type: "REASONING", intent: "TECHNICAL", entities: [], category: "General", synonyms: [], complexity_score: 5 };
     } catch (e) {
         console.error("⚠️ Router Failed:", e.message);
-        return { query_type: "REASONING", intent: "TECHNICAL", entities: [], category: "General", synonyms: [] };
+        return { query_type: "REASONING", intent: "TECHNICAL", entities: [], category: "General", synonyms: [], complexity_score: 5 };
     }
 }
 
@@ -1341,6 +1362,9 @@ Content: ${r.pageContent}
             if (analysis.query_type === "FACTUAL" && !isMetaQuestion) {
                 console.log("[START] FAST LANE: Using direct extraction for factual query");
 
+                // --- [FIX] ANTI-SCHIZOPHRENIC PROMPT ---
+                // Removed the defensive "I don't have that information" clause
+                // Bot should ONLY say that if it truly has nothing to cite
                 const fastPrompt = `You are a helpful assistant. Answer the user's question directly using ONLY the information in the CONTEXT below.
 
 ### CONTEXT
@@ -1350,11 +1374,11 @@ ${context}
 ${sanitizedQuestion}
 
 ### INSTRUCTIONS
-- Extract the answer directly from the context
-- If the answer is in the context, provide it clearly and concisely
-- If the answer is NOT in the context, say "I don't have that specific information in my knowledge base."
-- Do NOT add reasoning, conditions, or caveats for simple factual questions
-- For URLs, names, dates, definitions: just provide the fact directly
+- Extract the answer directly from the context.
+- If the context contains relevant information, answer directly and concisely.
+- **CRITICAL:** Do NOT say "I don't have that information" if you are about to provide a citation from the context.
+- Only say "I couldn't find that in my knowledge base" if the context truly contains NO relevant information at all.
+- For URLs, names, dates, definitions: just provide the fact directly without disclaimers.
 
 Answer:`;
 
