@@ -1198,18 +1198,27 @@ async function startBot(token, clientId, isMaster = false) {
         if (existingTicketId) {
           // Verify the channel still exists in Discord
           try {
-            const existingChannel = await guild.channels.fetch(existingTicketId);
-            if (existingChannel && !existingChannel.archived) {
+            const existingChannel = await guild.channels.fetch(existingTicketId).catch(() => null);
+
+            // Channel doesn't exist or was deleted
+            if (!existingChannel) {
+              await db.softDeleteTicket(existingTicketId);
+              console.log(`[CLEANUP] Auto-closed orphaned ticket: ${existingTicketId}`);
+            }
+            // Channel is a thread and is archived
+            else if (existingChannel.isThread && existingChannel.isThread() && existingChannel.archived) {
+              await db.softDeleteTicket(existingTicketId);
+              console.log(`[CLEANUP] Auto-closed archived ticket: ${existingTicketId}`);
+            }
+            // Channel exists and is active - block new ticket
+            else {
               await interaction.editReply(`You already have an open ticket: <#${existingTicketId}>`);
               return;
             }
-            // Channel exists but is archived - close it in DB
-            await db.softDeleteTicket(existingTicketId);
-            console.log(`[CLEANUP] Auto-closed archived ticket: ${existingTicketId}`);
           } catch (fetchErr) {
-            // Channel was deleted - clean up the orphan record
+            // Any error fetching = assume deleted
             await db.softDeleteTicket(existingTicketId);
-            console.log(`[CLEANUP] Auto-closed orphaned ticket: ${existingTicketId}`);
+            console.log(`[CLEANUP] Auto-closed orphaned ticket (fetch error): ${existingTicketId}`);
           }
         }
 
