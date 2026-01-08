@@ -923,7 +923,18 @@ async function startBot(token, clientId, isMaster = false) {
           const modal = new ModalBuilder().setCustomId('ticket_modal').setTitle('Open Support Ticket');
           const input = new TextInputBuilder().setCustomId('ticket_issue').setLabel("Issue").setStyle(TextInputStyle.Paragraph).setRequired(true);
           modal.addComponents(new ActionRowBuilder().addComponents(input));
-          await interaction.showModal(modal);
+
+          // 🛡️ [FIX] Handle case where interaction is already acknowledged
+          try {
+            await interaction.showModal(modal);
+          } catch (modalErr) {
+            if (modalErr.code === 40060) {
+              // Interaction already acknowledged - likely timeout or duplicate
+              console.log(`[⏱️] Modal show failed (already acknowledged): ${interaction.user.tag}`);
+            } else {
+              throw modalErr; // Re-throw other errors
+            }
+          }
         }
         if (interaction.customId === "close_ticket_prompt") {
           const row = new ActionRowBuilder().addComponents(
