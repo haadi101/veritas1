@@ -698,8 +698,9 @@ export async function exportTicketsCSV(guildId, filter = 'all', days = null, lim
     }
 
     // Filter by date if provided
+    // 🛡️ [FIX] PostgreSQL doesn't allow $N inside INTERVAL - use multiplication instead
     if (days) {
-        whereClause += ` AND t.created_at > NOW() - INTERVAL '$${params.length + 1} days'`;
+        whereClause += ` AND t.created_at > NOW() - (INTERVAL '1 day' * $${params.length + 1})`;
         params.push(days);
     }
 
