@@ -1196,8 +1196,21 @@ async function startBot(token, clientId, isMaster = false) {
         // The cache can be stale - archived threads may linger or be cleared
         const existingTicketId = await db.getUserOpenTicket(guild.id, member.id);
         if (existingTicketId) {
-          await interaction.editReply(`You already have an open ticket: <#${existingTicketId}>`);
-          return;
+          // Verify the channel still exists in Discord
+          try {
+            const existingChannel = await guild.channels.fetch(existingTicketId);
+            if (existingChannel && !existingChannel.archived) {
+              await interaction.editReply(`You already have an open ticket: <#${existingTicketId}>`);
+              return;
+            }
+            // Channel exists but is archived - close it in DB
+            await db.softDeleteTicket(existingTicketId);
+            console.log(`[CLEANUP] Auto-closed archived ticket: ${existingTicketId}`);
+          } catch (fetchErr) {
+            // Channel was deleted - clean up the orphan record
+            await db.softDeleteTicket(existingTicketId);
+            console.log(`[CLEANUP] Auto-closed orphaned ticket: ${existingTicketId}`);
+          }
         }
 
         const supportChannel = interaction.channel;
