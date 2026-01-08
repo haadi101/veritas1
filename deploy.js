@@ -1200,6 +1200,8 @@ async function startBot(token, clientId, isMaster = false) {
           return;
         }
 
+        const supportChannel = interaction.channel;
+
         // Fetch member using cache (reduces API calls)
         const fetchedMember = await getCachedMember(guild, member.id);
         if (!fetchedMember) {
