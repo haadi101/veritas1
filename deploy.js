@@ -1192,12 +1192,11 @@ async function startBot(token, clientId, isMaster = false) {
         const base = member.user.username.replace(/[^a-z0-9]/g, "").slice(0, 10);
         const threadName = `ticket-${base}-${member.id.slice(-4)}`;
 
-        // Check for existing active thread with same name
-        const supportChannel = interaction.channel;
-        const existingThreads = supportChannel.threads.cache.filter(t => t.name === threadName && !t.archived);
-        if (existingThreads.size > 0) {
-          const existingThread = existingThreads.first();
-          await interaction.editReply(`You already have an open ticket: <#${existingThread.id}>`);
+        // 🛡️ [FIX] Check DATABASE for open tickets (not just Discord cache)
+        // The cache can be stale - archived threads may linger or be cleared
+        const existingTicketId = await db.getUserOpenTicket(guild.id, member.id);
+        if (existingTicketId) {
+          await interaction.editReply(`You already have an open ticket: <#${existingTicketId}>`);
           return;
         }
 

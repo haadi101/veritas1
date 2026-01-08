@@ -245,6 +245,21 @@ export async function softDeleteTicket(channelId) {
     );
 }
 
+/**
+ * Check if a user has an open ticket in a guild
+ * Returns the channel_id if they do, null otherwise
+ * 🛡️ Used to prevent users from opening multiple tickets
+ */
+export async function getUserOpenTicket(guildId, userId) {
+    const result = await query(
+        `SELECT channel_id FROM tickets 
+         WHERE guild_id = $1 AND user_id = $2 AND closed_at IS NULL
+         LIMIT 1`,
+        [guildId, userId]
+    );
+    return result.rows.length > 0 ? result.rows[0].channel_id : null;
+}
+
 export async function hardDeleteTicket(channelId) {
     // 🛡️ [SRE FIX 6] Ensure pool exists before connecting (prevents crash if DB not initialized)
     if (!pool) {
