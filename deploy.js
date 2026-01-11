@@ -16,7 +16,7 @@ import * as db from './db-postgres.js';
 import { readJSON, writeJSON } from "./file.js";
 import { PROJECT_CONFIG, WORKSPACES_FILE, RULES_FILE, USAGE_FILE } from "./config.js";
 import { detectGreeting, sendSmart, queuedSend } from "./util.js";
-import { initKnowledgeBase, getAnswerFromKnowledgeBase, generateAutoConfig, loadServerConfig, checkRateLimit, extractFactsWithGPT, generateTicketSummary } from "./knowledge.js";
+import { initKnowledgeBase, getAnswerFromKnowledgeBase, generateAutoConfig, loadServerConfig, checkRateLimit, extractFactsWithGPT, generateTicketSummary, vectorStores } from "./knowledge.js";
 import { startArchiver } from "./transcript-archiver.js";
 import { autoSync } from "./auto-sync.js";
 
@@ -1774,10 +1774,10 @@ async function startBot(token, clientId, isMaster = false) {
 
             const docs = await splitter.createDocuments([text]);
 
-            // Add simple metadata
+            // Add metadata with source:file for differentiation from auto-sync
             const finalDocs = docs.map((doc, i) => new Document({
               pageContent: doc.pageContent,
-              metadata: { chunk: i + 1, total: docs.length }
+              metadata: { chunk: i + 1, total: docs.length, source: 'file' }
             }));
 
             const dir = `./data/knowledge_bases/${guildId}`;
@@ -1786,7 +1786,21 @@ async function startBot(token, clientId, isMaster = false) {
             // Save raw source for future use (async to avoid blocking event loop)
             await fs.promises.writeFile(path.join(dir, "source.txt"), text);
 
-            const vectorStore = await FaissStore.fromDocuments(finalDocs, new OpenAIEmbeddings({
+            // --- [AUTO-SYNC PRESERVATION] Extract existing auto-sync documents ---
+            const existingStore = vectorStores.get(guildId);
+            let autoSyncDocs = [];
+            if (existingStore?.docstore?._docs) {
+              autoSyncDocs = Array.from(existingStore.docstore._docs.values())
+                .filter(doc => doc.metadata?.source === 'auto-sync');
+              if (autoSyncDocs.length > 0) {
+                console.log(`[UPLOAD] Preserving ${autoSyncDocs.length} auto-synced documents`);
+              }
+            }
+
+            // Merge: new document chunks + preserved auto-sync
+            const mergedDocs = [...finalDocs, ...autoSyncDocs];
+
+            const vectorStore = await FaissStore.fromDocuments(mergedDocs, new OpenAIEmbeddings({
               apiKey: process.env.OPENAI_API_KEY,
               model: "text-embedding-3-small",
               maxRetries: 10
@@ -1796,7 +1810,8 @@ async function startBot(token, clientId, isMaster = false) {
             await initKnowledgeBase(guildId);
 
             // [AI] AUTO-GENERATE CONFIG FROM DOCUMENT
-            await interaction.editReply(`[STATS] Created ${finalDocs.length} chunks. Now analyzing document...`);
+            const preservedMsg = autoSyncDocs.length > 0 ? ` (+ ${autoSyncDocs.length} preserved announcements)` : '';
+            await interaction.editReply(`[STATS] Created ${finalDocs.length} chunks${preservedMsg}. Now analyzing document...`);
 
             const autoConfig = await generateAutoConfig(text, guildId);
 
