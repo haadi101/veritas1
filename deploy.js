@@ -18,6 +18,7 @@ import { PROJECT_CONFIG, WORKSPACES_FILE, RULES_FILE, USAGE_FILE } from "./confi
 import { detectGreeting, sendSmart, queuedSend } from "./util.js";
 import { initKnowledgeBase, getAnswerFromKnowledgeBase, generateAutoConfig, loadServerConfig, checkRateLimit, extractFactsWithGPT, generateTicketSummary } from "./knowledge.js";
 import { startArchiver } from "./transcript-archiver.js";
+import { autoSync } from "./auto-sync.js";
 
 // --- [SAFETY] STRUCTURED ERROR LOGGING ---
 // Catches unhandled errors across all 30 servers for debugging
@@ -644,6 +645,18 @@ const commands = [
       .addIntegerOption(o => o.setName("days").setDescription("Export last N days (Default: 30)").setRequired(false))
       .addIntegerOption(o => o.setName("limit").setDescription("Max rows (Default: 10000)").setRequired(false))
     ),
+  new SlashCommandBuilder().setName("auto-sync").setDescription("Manage auto-sync channels (Admin)")
+    .addSubcommand(sub => sub
+      .setName("add")
+      .setDescription("Add a channel to auto-sync")
+      .addChannelOption(o => o.setName("channel").setDescription("Channel to auto-sync").setRequired(true)))
+    .addSubcommand(sub => sub
+      .setName("remove")
+      .setDescription("Remove a channel from auto-sync")
+      .addChannelOption(o => o.setName("channel").setDescription("Channel to remove").setRequired(true)))
+    .addSubcommand(sub => sub
+      .setName("list")
+      .setDescription("List all auto-sync channels")),
 ];
 
 async function refreshCommands(token, clientId, isMaster = false, guildId = null) {
@@ -744,6 +757,23 @@ async function startBot(token, clientId, isMaster = false) {
           await queuedSend(() => msg.channel.send("[X] **Monthly Limit Reached.** Please contact the administrator."));
         }
         return;
+      }
+
+      // --- [AUTO-SYNC] Check if this channel is configured for auto-sync ---
+      const ws = workspaces[guild.id];
+      if (ws?.autoSyncChannels?.includes(msg.channel.id)) {
+        try {
+          const result = await autoSync(msg, guild.id);
+          if (result.deleted.length > 0) {
+            await msg.react('🧹'); // Cleaned old data
+          }
+          if (result.inserted) {
+            await msg.react('✅'); // New data saved
+          }
+        } catch (err) {
+          console.error('[AUTO-SYNC] Error:', err.message);
+        }
+        return; // Don't process as ticket
       }
 
       if (isTicketChannel(msg.channel)) {
@@ -2183,6 +2213,64 @@ async function startBot(token, clientId, isMaster = false) {
         if (commandName === "check-usage") {
           const used = getUsage(interaction.guildId);
           await interaction.reply({ content: `This workspace has used ${used} requests this month. Limit: ${cfg.monthlyLimit}`, flags: MessageFlags.Ephemeral });
+        }
+
+        if (commandName === "auto-sync") {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+
+          if (!isAdmin) {
+            return interaction.reply({ content: "[X] **Admin Only**", flags: MessageFlags.Ephemeral });
+          }
+
+          const subcommand = interaction.options.getSubcommand();
+          const guildId = interaction.guildId;
+
+          // Ensure autoSyncChannels array exists
+          if (!workspaces[guildId]) {
+            workspaces[guildId] = { name: interaction.guild.name };
+          }
+          if (!workspaces[guildId].autoSyncChannels) {
+            workspaces[guildId].autoSyncChannels = [];
+          }
+
+          if (subcommand === "add") {
+            const channel = interaction.options.getChannel("channel");
+
+            if (workspaces[guildId].autoSyncChannels.includes(channel.id)) {
+              return interaction.reply({ content: `⚠️ <#${channel.id}> is already in auto-sync.`, flags: MessageFlags.Ephemeral });
+            }
+
+            workspaces[guildId].autoSyncChannels.push(channel.id);
+            await fs.promises.writeFile(WORKSPACES_FILE, JSON.stringify(workspaces, null, 2));
+
+            await interaction.reply({ content: `✅ Added <#${channel.id}> to auto-sync. New announcements will be indexed automatically.`, flags: MessageFlags.Ephemeral });
+          }
+
+          if (subcommand === "remove") {
+            const channel = interaction.options.getChannel("channel");
+
+            const index = workspaces[guildId].autoSyncChannels.indexOf(channel.id);
+            if (index === -1) {
+              return interaction.reply({ content: `⚠️ <#${channel.id}> is not in auto-sync.`, flags: MessageFlags.Ephemeral });
+            }
+
+            workspaces[guildId].autoSyncChannels.splice(index, 1);
+            await fs.promises.writeFile(WORKSPACES_FILE, JSON.stringify(workspaces, null, 2));
+
+            await interaction.reply({ content: `✅ Removed <#${channel.id}> from auto-sync.`, flags: MessageFlags.Ephemeral });
+          }
+
+          if (subcommand === "list") {
+            const channels = workspaces[guildId].autoSyncChannels || [];
+
+            if (channels.length === 0) {
+              return interaction.reply({ content: "📋 **Auto-Sync Channels:** None configured.\n\nUse `/auto-sync add` to add channels.", flags: MessageFlags.Ephemeral });
+            }
+
+            const channelList = channels.map(id => `• <#${id}>`).join("\n");
+            await interaction.reply({ content: `📋 **Auto-Sync Channels (${channels.length}):**\n${channelList}`, flags: MessageFlags.Ephemeral });
+          }
         }
 
         if (commandName === "diagnose") {
