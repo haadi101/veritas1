@@ -1464,3 +1464,30 @@ Answer:`;
         }
     });
 }
+
+// --- [AUTO-SYNC] Vector Store Persistence ---
+
+/**
+ * Save vector store to disk
+ * @param {string} rawGuildId - Guild ID
+ */
+export async function saveVectorStore(rawGuildId) {
+    const guildId = sanitizeGuildId(rawGuildId);
+    if (!guildId) return;
+
+    const store = vectorStores.get(guildId);
+    if (!store) return;
+
+    const dir = `./data/knowledge_bases/${guildId}`;
+    try {
+        await store.save(dir);
+        console.log(`[SAVE] Vector store saved for guild ${guildId}`);
+    } catch (err) {
+        console.error(`[SAVE] Failed to save vector store for guild ${guildId}:`, err.message);
+    }
+}
+
+/**
+ * Alias for initKnowledgeBase (for auto-sync.js compatibility)
+ */
+export const initializeVectorStore = initKnowledgeBase;
