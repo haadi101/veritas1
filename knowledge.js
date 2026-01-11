@@ -525,200 +525,28 @@ export function extractFactsRegex(text) {
 
 /**
  * Search extracted facts for a query
- * Returns matching facts if found, null otherwise
- * 🛡️ [SRE FIX] Made async to prevent event loop blocking
+ * 
+ * 🛡️ [2025-01-11] REMOVED ALL HARDCODED KEYWORD TRAPS
+ * Previously, this function intercepted queries containing "token", "website", 
+ * "contract", etc. and returned hardcoded responses, bypassing the RAG pipeline.
+ * 
+ * Now ALL queries go through the vector database for accurate, context-aware answers.
+ * 
+ * Example bug fixed: "Is BUIDL token delisted?" was returning a generic token list
+ * instead of searching the knowledge base for the actual answer.
+ * 
+ * @returns {null} Always returns null to ensure RAG pipeline handles query
  */
 export async function searchFacts(rawGuildId, query) {
     // [FIX 2] Sanitize guildId to prevent path traversal
     const guildId = sanitizeGuildId(rawGuildId);
     if (!guildId) return null;
 
-    const factsPath = `./data/knowledge_bases/${guildId}/facts.json`;
+    // Log for debugging purposes only
+    console.log(`[SEARCH] searchFacts called for guild ${guildId} - forwarding to RAG pipeline`);
 
-    // 🛡️ [SRE FIX] Async file read instead of sync
-    let facts;
-    try {
-        const data = await fs.promises.readFile(factsPath, 'utf-8');
-        facts = JSON.parse(data);
-    } catch (e) {
-        if (e.code === 'ENOENT') {
-            console.log("[SEARCH] FACT SEARCH: No facts.json file found");
-            return null;
-        }
-        throw e;
-    }
-
-    const lowerQ = query.toLowerCase();
-
-    // [SEARCH] DEBUG: Show what we have
-    console.log(`[SEARCH] FACT SEARCH: Loaded facts with keys: ${Object.keys(facts).join(", ")}`);
-    if (facts.urls) console.log(`   URLs found: ${facts.urls.length}`);
-    if (facts.quick_facts) console.log(`   Quick facts: ${Object.keys(facts.quick_facts).join(", ").substring(0, 100)}`);
-
-    // [TARGET] FIRST: Check quick_facts Q&A pairs (GPT-generated)
-    if (facts.quick_facts) {
-        for (const [question, answer] of Object.entries(facts.quick_facts)) {
-            const qLower = question.toLowerCase();
-            // More aggressive matching - check if key terms overlap
-            if (lowerQ.includes("website") && (qLower.includes("website") || qLower.includes("url") || qLower.includes("official"))) {
-                console.log(`[TARGET] MATCH: quick_facts["${question}"] = "${answer}"`);
-                console.log(`[!] CODE VERSION: 2024-12-13-v2 - URL VALIDATION ACTIVE [!]`);
-
-                // [SHIELD]️ VALIDATE: Check if this URL actually exists in the knowledge base
-                const urlMatch = answer.match(/https?:\/\/[^\s\)\]\>\"\'\,]+/i);
-                console.log(`[SEARCH] DEBUG: urlMatch = ${JSON.stringify(urlMatch)}`);
-
-                if (urlMatch) {
-                    // [CACHE] Use in-memory cache instead of sync I/O
-                    const cached = getDocumentCache(guildId);
-                    console.log(`[SEARCH] DEBUG: Cache hit = ${!!cached}`);
-
-                    if (cached) {
-                        const urlDomain = urlMatch[0].toLowerCase().split('/')[2];
-                        console.log(`[SEARCH] DEBUG: URL domain = ${urlDomain}`);
-                        console.log(`[SEARCH] DEBUG: Domain in cache = ${cached.domains.has(urlDomain)}`);
-
-                        if (!cached.domains.has(urlDomain)) {
-                            console.log(`[SHIELD]️ FACT BLOCKED: ${urlMatch[0]} domain "${urlDomain}" not in knowledge.txt`);
-                            return null; // Let the query go through normal RAG instead
-                        } else {
-                            console.log(`✅ URL VALID: Domain "${urlDomain}" found in knowledge.txt`);
-                        }
-                    } else {
-                        console.log(`⚠️ DEBUG: Document not in cache for guild ${guildId}`);
-                    }
-                } else {
-                    console.log(`⚠️ DEBUG: No URL found in answer`);
-                }
-
-                return answer;
-            }
-            if (lowerQ.includes("blockchain") && qLower.includes("blockchain")) {
-                return answer;
-            }
-            if (lowerQ.includes("token") && qLower.includes("token")) {
-                return answer;
-            }
-        }
-    }
-
-    // Check for URL/website queries - ONLY for "official website" type queries
-    // For specific link queries (SDK docs, API, etc.), let RAG handle it
-    const isOfficialWebsiteQuery =
-        (lowerQ.includes("official") && lowerQ.includes("website")) ||
-        (lowerQ.includes("main") && lowerQ.includes("website")) ||
-        (lowerQ === "website") ||
-        (lowerQ === "what is the website") ||
-        /^(what'?s?|where'?s?|give me|send me|share)? ?(the)? ?(official)? ?website/i.test(lowerQ);
-
-    // Skip searchFacts for specific link queries - let RAG handle them
-    const isSpecificLinkQuery =
-        lowerQ.includes("sdk") ||
-        lowerQ.includes("api") ||
-        lowerQ.includes("docs") ||
-        lowerQ.includes("documentation") ||
-        lowerQ.includes("github") ||
-        lowerQ.includes("discord") ||
-        lowerQ.includes("twitter") ||
-        lowerQ.includes("telegram");
-    if (isOfficialWebsiteQuery && !isSpecificLinkQuery) {
-        // Check urls array first (most common extraction)
-        if (facts.urls && facts.urls.length > 0) {
-            // [SHIELD]️ VALIDATE: Only return URLs that actually exist in source.txt
-            // [CACHE] Use in-memory cache instead of sync I/O
-            const cached = getDocumentCache(guildId);
-            let validUrls = facts.urls;
-
-            if (cached) {
-                validUrls = facts.urls.filter(url => {
-                    const urlDomain = url.toLowerCase().split('/')[2];
-                    return cached.domains.has(urlDomain);
-                });
-                console.log(`[SHIELD]️ FACT VALIDATION: ${validUrls.length}/${facts.urls.length} URLs passed validation`);
-            }
-
-            if (validUrls.length > 0) {
-                // Find the most likely official URL (not API/backend URLs)
-                let bestUrl = validUrls.find(u =>
-                    !u.includes('api') &&
-                    !u.includes('backend') &&
-                    !u.includes('metadata')
-                ) || validUrls[0];
-
-                console.log(`[TARGET] MATCH: Found validated URL: ${bestUrl}`);
-                return `The official website is: ${bestUrl}`;
-            } else {
-                console.log(`[SHIELD]️ No valid URLs found after validation`);
-                return null; // Let the query go through normal RAG
-            }
-        }
-        // Fallback to website field
-        if (facts.website) {
-            // [SHIELD]️ VALIDATE website field too
-            // [CACHE] Use in-memory cache instead of sync I/O
-            const cached = getDocumentCache(guildId);
-            if (cached) {
-                const urlDomain = facts.website.toLowerCase().split('/')[2];
-                if (!cached.domains.has(urlDomain)) {
-                    console.log(`[SHIELD]️ FACT BLOCKED: website field "${facts.website}" not in knowledge.txt`);
-                    return null;
-                }
-            }
-            console.log(`[TARGET] MATCH: Found website field: ${facts.website}`);
-            return `The official website is: ${facts.website}`;
-        }
-    }
-
-    // Check for contract address queries
-    if (lowerQ.includes("contract") || lowerQ.includes("address") || lowerQ.includes("0x")) {
-        if (facts.contracts && facts.contracts.length > 0) {
-            return `Contract addresses:\n${facts.contracts.slice(0, 5).join("\n")}`;
-        }
-    }
-
-    // Check for blockchain queries
-    if (lowerQ.includes("blockchain") || lowerQ.includes("chain") || lowerQ.includes("network")) {
-        if (facts.blockchain) {
-            const chains = Array.isArray(facts.blockchain) ? facts.blockchain.join(", ") : facts.blockchain;
-            return `Blockchain: ${chains}`;
-        }
-    }
-
-    // Check for token LISTING queries (not general token questions)
-    // Only trigger for explicit listing requests like "what tokens", "list tokens"
-    // NOT for questions like "is BUIDL token delisted?" which should go through RAG
-    const isTokenListingQuery = (
-        (lowerQ.includes("what token") || lowerQ.includes("which token") ||
-            lowerQ.includes("list token") || lowerQ.includes("show token") ||
-            lowerQ.match(/^tokens?\s*$/) || // Just "token" or "tokens" alone
-            lowerQ.includes("what is the token") || lowerQ.includes("token symbol") ||
-            lowerQ.includes("ticker symbol")) &&
-        !lowerQ.includes("delist") && !lowerQ.includes("listed") // Don't intercept delisting questions
-    );
-
-    if (isTokenListingQuery) {
-        if (facts.tokens && facts.tokens.length > 0) {
-            const tokenInfo = facts.tokens.map(t =>
-                typeof t === 'object' ? `${t.name} (${t.symbol})` : t
-            ).join(", ");
-            return `Token(s): ${tokenInfo}`;
-        }
-    }
-
-    // Check for social media queries
-    if (facts.socials) {
-        if (lowerQ.includes("discord") && facts.socials.discord) {
-            return `Discord: ${facts.socials.discord}`;
-        }
-        if ((lowerQ.includes("twitter") || lowerQ.includes("x.com")) && facts.socials.twitter) {
-            return `Twitter: ${facts.socials.twitter}`;
-        }
-        if (lowerQ.includes("telegram") && facts.socials.telegram) {
-            return `Telegram: ${facts.socials.telegram}`;
-        }
-    }
-
-    console.log("[SEARCH] FACT SEARCH: No matching fact found for query");
+    // Always return null to let RAG handle all queries
+    // The vector database will find the most relevant chunks
     return null;
 }
 
