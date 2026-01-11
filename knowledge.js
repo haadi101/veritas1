@@ -684,8 +684,19 @@ export async function searchFacts(rawGuildId, query) {
         }
     }
 
-    // Check for token queries
-    if (lowerQ.includes("token") || lowerQ.includes("symbol") || lowerQ.includes("ticker")) {
+    // Check for token LISTING queries (not general token questions)
+    // Only trigger for explicit listing requests like "what tokens", "list tokens"
+    // NOT for questions like "is BUIDL token delisted?" which should go through RAG
+    const isTokenListingQuery = (
+        (lowerQ.includes("what token") || lowerQ.includes("which token") ||
+            lowerQ.includes("list token") || lowerQ.includes("show token") ||
+            lowerQ.match(/^tokens?\s*$/) || // Just "token" or "tokens" alone
+            lowerQ.includes("what is the token") || lowerQ.includes("token symbol") ||
+            lowerQ.includes("ticker symbol")) &&
+        !lowerQ.includes("delist") && !lowerQ.includes("listed") // Don't intercept delisting questions
+    );
+
+    if (isTokenListingQuery) {
         if (facts.tokens && facts.tokens.length > 0) {
             const tokenInfo = facts.tokens.map(t =>
                 typeof t === 'object' ? `${t.name} (${t.symbol})` : t
