@@ -795,7 +795,9 @@ async function startBot(token, clientId, isMaster = false) {
         try {
           // Create triggerRAG callback
           const triggerRAG = async (message) => {
-            const answer = await getAnswerFromKnowledgeBase(guild.id, message.content, message.author.id, message.content);
+            // IMPORTANT: Use message.guild.id, not captured guild variable
+            const messageGuildId = message.guild?.id || guild.id;
+            const answer = await getAnswerFromKnowledgeBase(messageGuildId, message.content, message.author.id, message.content);
             if (answer) {
               await queuedSend(() => message.reply(answer));
             }
