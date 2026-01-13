@@ -730,7 +730,12 @@ async function startBot(token, clientId, isMaster = false) {
         trigger: async (msgData) => {
           const channel = await bot.channels.fetch(msgData.channelId).catch(() => null);
           if (!channel) return;
-          const answer = await getAnswerFromKnowledgeBase(msgData.guildId, msgData.content, msgData.authorId, msgData.content);
+
+          // Fix argument mismatch here too
+          const cfg = getConfig(msgData.guildId);
+          const answer = await getAnswerFromKnowledgeBase(msgData.content, [], cfg, msgData.guildId);
+          // const answer = await getAnswerFromKnowledgeBase(msgData.guildId, msgData.content, msgData.authorId, msgData.content);
+
           if (answer) {
             await queuedSend(() => channel.send({ content: answer, reply: { messageReference: msgData.messageId, failIfNotExists: false } }));
           }
@@ -800,7 +805,10 @@ async function startBot(token, clientId, isMaster = false) {
             // IMPORTANT: Use message.guild.id, not captured guild variable
             const messageGuildId = message.guild?.id || guild.id;
             console.log(`[SHADOW DEBUG] triggerRAG using GuildID: ${messageGuildId}`);
-            const answer = await getAnswerFromKnowledgeBase(messageGuildId, message.content, message.author.id, message.content);
+
+            const cfg = getConfig(messageGuildId);
+            // Fix: knowledge.js signature is (question, memory, cfg, guildId)
+            const answer = await getAnswerFromKnowledgeBase(message.content, [], cfg, messageGuildId);
             if (answer) {
               await queuedSend(() => message.reply(answer));
             }
