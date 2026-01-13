@@ -791,6 +791,7 @@ async function startBot(token, clientId, isMaster = false) {
       }
 
       // --- [SHADOW MONITOR] Check if this channel is configured for passive monitoring ---
+      console.log(`[SHADOW DEBUG] Guild: ${guild.id}, Channel: ${msg.channel.id}, isShadow: ${isShadowChannel(guild.id, msg.channel.id)}`);
       if (isShadowChannel(guild.id, msg.channel.id)) {
         try {
           // Create triggerRAG callback
