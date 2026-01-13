@@ -13,6 +13,7 @@
  */
 
 import { OpenAIEmbeddings } from '@langchain/openai';
+import OpenAI from 'openai';
 
 // Dynamic import for ioredis (optional dependency)
 let Redis = null;
@@ -21,6 +22,11 @@ try {
 } catch (e) {
     console.log('[SHADOW] ioredis not installed - using setTimeout fallback');
 }
+
+// Instantiate OpenAI client for Judge Lane
+const openai = new OpenAI({
+    apiKey: process.env.OPENAI_API_KEY
+});
 
 // --- UNIVERSAL INTENTS (Help-Seeking Patterns) ---
 // These are INTENT patterns, not topics. They detect "I need help" signals.
@@ -88,12 +94,21 @@ const UNIVERSAL_INTENTS = [
     "wen launch",
     "need help",
     "doesnt work",
-    "not work"
+    "not work",
+
+    // Location/Restriction patterns
+    "which country",
+    "is allowed",
+    "is restricted",
+    "is available",
+    "can i use",
+    "supported countries"
 ];
 
 // --- Configuration ---
 const THRESHOLDS = {
     INTENT: 0.82,      // Minimum intent similarity to proceed
+    JUDGE: 0.72,       // [HYBRID] Judge Lane threshold (ambiguous)
     TOPIC_HIGH: 0.85,  // High KB confidence (Fast/Medium lanes)
     TOPIC_LOW: 0.70    // Minimum KB confidence (Slow lane)
 };
@@ -103,6 +118,39 @@ const TTL = {
     MEDIUM: 20,    // 20 seconds (general, high confidence)
     SLOW: 300      // 5 minutes (shadow mode)
 };
+
+/**
+ * [HYBRID] The Judge Lane Check
+ * Uses cheap LLM (gpt-4o-mini) to classify ambiguous messages.
+ * Cost: ~$0.0001 per call.
+ */
+async function askJudgeLLM(content) {
+    try {
+        const completion = await openai.chat.completions.create({
+            model: "gpt-4o-mini",
+            messages: [
+                { role: "system", content: "Is the following user message a request for help, support, or information? Answer ONLY with 'YES' or 'NO'." },
+                { role: "user", content: content }
+            ],
+            max_tokens: 1, // Forces "YES" or "NO"
+            temperature: 0
+        });
+
+        const answer = completion.choices[0].message.content.trim().toUpperCase();
+        const isSupport = answer.includes("YES");
+
+        if (isSupport) {
+            console.log(`[Judge Lane] ⚖️ Verdict: SUPPORT (${answer})`);
+        } else {
+            console.log(`[Judge Lane] ⚖️ Verdict: IGNORE (${answer})`);
+        }
+
+        return isSupport;
+    } catch (err) {
+        console.error('[Judge Lane] LLM Failed:', err.message);
+        return false; // Fail safe (don't spam if API down)
+    }
+}
 
 // --- State ---
 let redis = null;
@@ -300,23 +348,8 @@ export async function handleShadowMessage(msg, client, triggerRAG) {
     }
 
     // =========================================
-    // STEP A: THE PARANOID DUMB FILTER
+    // STEP 1: ULTRA-FAST LANE (The "Red Phone")
     // =========================================
-
-    // A.1: Ignore bots
-    if (msg.author.bot) return true;
-
-    // A.2: Ignore ultra-short messages (gm, lol, ok)
-    if (msg.content.length < 4) {
-        console.log(`[SHADOW] Dumb Filter: Too short (${msg.content.length} chars)`);
-        return true;
-    }
-
-    // =========================================
-    // STEP B: THE ROUTER (Intent vs Topic)
-    // =========================================
-
-    // B.1: ULTRA-FAST LANE - Direct @mention
     const isDirectMention = msg.mentions.has(client.user.id);
     if (isDirectMention) {
         console.log(`[SHADOW] Ultra-Fast Lane: @mention detected`);
@@ -324,12 +357,50 @@ export async function handleShadowMessage(msg, client, triggerRAG) {
         return true;
     }
 
+    // =========================================
+    // STEP 2: THE PARANOID DUMB FILTER
+    // =========================================
+
+    // 2.1: Ignore bots
+    if (msg.author.bot) return true;
+
+    // 2.2: Ignore ultra-short messages (gm, ok)
+    // Relaxed to < 3 to allow "wen", "fix", "buy" (3 chars)
+    if (msg.content.length < 3) {
+        console.log(`[SHADOW] Dumb Filter: Too short (${msg.content.length} chars)`);
+        return true;
+    }
+
+    // =========================================
+    // STEP 3: THE ROUTER (Intent vs Topic)
+    // =========================================
+
     // B.2: INTENT CHECK - Is this help-seeking?
     const intentScore = await checkIntent(msg.content);
     console.log(`[SHADOW] Intent Score: ${(intentScore * 100).toFixed(1)}%`);
 
-    if (intentScore < THRESHOLDS.INTENT) {
-        console.log(`[SHADOW] Below intent threshold (${THRESHOLDS.INTENT}) - ignoring`);
+    // [HYBRID ROUTER]
+    let proceedToTopic = false;
+
+    // LANE A: Fast Lane (Vector Match)
+    if (intentScore >= THRESHOLDS.INTENT) {
+        proceedToTopic = true;
+    }
+    // LANE B: Judge Lane (Ambiguous Safety Net)
+    else if (intentScore >= THRESHOLDS.JUDGE) {
+        console.log(`[Judge Lane] Ambiguous (${intentScore.toFixed(2)}). Asking LLM...`);
+        const isSupport = await askJudgeLLM(msg.content);
+        if (isSupport) {
+            proceedToTopic = true;
+            // Bump score artificially to pass downstream checks if needed
+        }
+    }
+    // LANE C: Trash
+    else {
+        console.log(`[SHADOW] Below Judge threshold (${THRESHOLDS.JUDGE}) - ignoring`);
+    }
+
+    if (!proceedToTopic) {
         return true; // Not help-seeking, ignore
     }
 
