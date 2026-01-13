@@ -19,6 +19,7 @@ import { detectGreeting, sendSmart, queuedSend } from "./util.js";
 import { initKnowledgeBase, getAnswerFromKnowledgeBase, generateAutoConfig, loadServerConfig, checkRateLimit, extractFactsWithGPT, generateTicketSummary, vectorStores } from "./knowledge.js";
 import { startArchiver } from "./transcript-archiver.js";
 import { autoSync } from "./auto-sync.js";
+import { initShadowMonitor, handleShadowMessage, addShadowChannel, removeShadowChannel, getShadowChannels, isShadowChannel } from "./shadow-monitor.js";
 
 // --- [SAFETY] STRUCTURED ERROR LOGGING ---
 // Catches unhandled errors across all 30 servers for debugging
@@ -657,6 +658,18 @@ const commands = [
     .addSubcommand(sub => sub
       .setName("list")
       .setDescription("List all auto-sync channels")),
+  new SlashCommandBuilder().setName("shadow-monitor").setDescription("Manage passive monitoring channels (Admin)")
+    .addSubcommand(sub => sub
+      .setName("add")
+      .setDescription("Add a channel to shadow monitor")
+      .addChannelOption(o => o.setName("channel").setDescription("Channel to monitor").setRequired(true)))
+    .addSubcommand(sub => sub
+      .setName("remove")
+      .setDescription("Remove a channel from shadow monitor")
+      .addChannelOption(o => o.setName("channel").setDescription("Channel to remove").setRequired(true)))
+    .addSubcommand(sub => sub
+      .setName("list")
+      .setDescription("List all shadow monitor channels")),
 ];
 
 async function refreshCommands(token, clientId, isMaster = false, guildId = null) {
@@ -705,6 +718,23 @@ async function startBot(token, clientId, isMaster = false) {
     // For client bots, register commands to the specific guild for instant updates
     const guildId = !isMaster && bot.guilds.cache.size > 0 ? bot.guilds.cache.first().id : null;
     await refreshCommands(token, clientId, isMaster, guildId);
+
+    // Initialize Shadow Monitor with Redis (optional - gracefully degrades without Redis)
+    await initShadowMonitor({
+      redisUrl: process.env.REDIS_URL,
+      workspaces,
+      onTriggerRAG: {
+        client: bot,
+        trigger: async (msgData) => {
+          const channel = await bot.channels.fetch(msgData.channelId).catch(() => null);
+          if (!channel) return;
+          const answer = await getAnswerFromKnowledgeBase(msgData.guildId, msgData.content, msgData.authorId, msgData.content);
+          if (answer) {
+            await queuedSend(() => channel.send({ content: answer, reply: { messageReference: msgData.messageId, failIfNotExists: false } }));
+          }
+        }
+      }
+    });
 
     // Rate limit monitoring
     bot.rest.on('rateLimited', (info) => {
@@ -757,6 +787,24 @@ async function startBot(token, clientId, isMaster = false) {
           await queuedSend(() => msg.channel.send("[X] **Monthly Limit Reached.** Please contact the administrator."));
         }
         return;
+      }
+
+      // --- [SHADOW MONITOR] Check if this channel is configured for passive monitoring ---
+      if (isShadowChannel(guild.id, msg.channel.id)) {
+        try {
+          // Create triggerRAG callback
+          const triggerRAG = async (message) => {
+            const answer = await getAnswerFromKnowledgeBase(guild.id, message.content, message.author.id, message.content);
+            if (answer) {
+              await queuedSend(() => message.reply(answer));
+            }
+          };
+
+          const handled = await handleShadowMessage(msg, bot, triggerRAG);
+          if (handled) return; // Shadow monitor handled it
+        } catch (err) {
+          console.error('[SHADOW] Error:', err.message);
+        }
       }
 
       // --- [AUTO-SYNC] Check if this channel is configured for auto-sync ---
@@ -2285,6 +2333,73 @@ async function startBot(token, clientId, isMaster = false) {
 
             const channelList = channels.map(id => `• <#${id}>`).join("\n");
             await interaction.reply({ content: `📋 **Auto-Sync Channels (${channels.length}):**\n${channelList}`, flags: MessageFlags.Ephemeral });
+          }
+        }
+
+        if (commandName === "shadow-monitor") {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+
+          if (!isAdmin) {
+            return interaction.reply({ content: "[X] **Admin Only**", flags: MessageFlags.Ephemeral });
+          }
+
+          const subcommand = interaction.options.getSubcommand();
+          const guildId = interaction.guildId;
+
+          // Ensure shadowChannels array exists in workspaces
+          if (!workspaces[guildId]) {
+            workspaces[guildId] = { name: interaction.guild.name };
+          }
+          if (!workspaces[guildId].shadowChannels) {
+            workspaces[guildId].shadowChannels = [];
+          }
+
+          if (subcommand === "add") {
+            const channel = interaction.options.getChannel("channel");
+
+            if (workspaces[guildId].shadowChannels.includes(channel.id)) {
+              return interaction.reply({ content: `⚠️ <#${channel.id}> is already being monitored.`, flags: MessageFlags.Ephemeral });
+            }
+
+            workspaces[guildId].shadowChannels.push(channel.id);
+            addShadowChannel(guildId, channel.id);
+            await fs.promises.writeFile(WORKSPACES_FILE, JSON.stringify(workspaces, null, 2));
+
+            await interaction.reply({
+              content: `👁️ **Shadow Monitor Activated** for <#${channel.id}>\n\n` +
+                `The bot will now passively watch this channel and only respond when:\n` +
+                `• Someone @mentions the bot (instant)\n` +
+                `• A high-confidence question goes unanswered (3-20s delay)\n` +
+                `• A vague question goes unanswered for 5 minutes`,
+              flags: MessageFlags.Ephemeral
+            });
+          }
+
+          if (subcommand === "remove") {
+            const channel = interaction.options.getChannel("channel");
+
+            const index = workspaces[guildId].shadowChannels.indexOf(channel.id);
+            if (index === -1) {
+              return interaction.reply({ content: `⚠️ <#${channel.id}> is not being monitored.`, flags: MessageFlags.Ephemeral });
+            }
+
+            workspaces[guildId].shadowChannels.splice(index, 1);
+            removeShadowChannel(guildId, channel.id);
+            await fs.promises.writeFile(WORKSPACES_FILE, JSON.stringify(workspaces, null, 2));
+
+            await interaction.reply({ content: `✅ Removed <#${channel.id}> from shadow monitoring.`, flags: MessageFlags.Ephemeral });
+          }
+
+          if (subcommand === "list") {
+            const channels = workspaces[guildId].shadowChannels || [];
+
+            if (channels.length === 0) {
+              return interaction.reply({ content: "👁️ **Shadow Monitor Channels:** None configured.\n\nUse `/shadow-monitor add` to add channels.", flags: MessageFlags.Ephemeral });
+            }
+
+            const channelList = channels.map(id => `• <#${id}>`).join("\n");
+            await interaction.reply({ content: `👁️ **Shadow Monitor Channels (${channels.length}):**\n${channelList}`, flags: MessageFlags.Ephemeral });
           }
         }
 
