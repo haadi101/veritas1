@@ -13,6 +13,7 @@ import { FaissStore } from "@langchain/community/vectorstores/faiss";
 import { OpenAIEmbeddings, ChatOpenAI } from "@langchain/openai";
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import * as db from './db-postgres.js';
+import { saveClient } from './db-postgres.js';
 import { readJSON, writeJSON } from "./file.js";
 import { PROJECT_CONFIG, WORKSPACES_FILE, RULES_FILE, USAGE_FILE } from "./config.js";
 import { detectGreeting, sendSmart, queuedSend } from "./util.js";
