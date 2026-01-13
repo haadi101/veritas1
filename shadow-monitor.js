@@ -8,10 +8,19 @@
  * 
  * This prevents "Topic vs Intent Confusion" - bot only responds to
  * help-seeking messages, not casual mentions of topics.
+ * 
+ * Redis is OPTIONAL - falls back to setTimeout if not available.
  */
 
-import Redis from 'ioredis';
 import { OpenAIEmbeddings } from '@langchain/openai';
+
+// Dynamic import for ioredis (optional dependency)
+let Redis = null;
+try {
+    Redis = (await import('ioredis')).default;
+} catch (e) {
+    console.log('[SHADOW] ioredis not installed - using setTimeout fallback');
+}
 
 // --- UNIVERSAL INTENTS (Help-Seeking Patterns) ---
 // These are INTENT patterns, not topics. They detect "I need help" signals.
@@ -94,8 +103,8 @@ export async function initShadowMonitor({ redisUrl, onTriggerRAG, workspaces, ve
     }
 
     try {
-        // Connect to Redis (optional)
-        if (redisUrl) {
+        // Connect to Redis (optional - requires ioredis to be installed)
+        if (redisUrl && Redis) {
             redis = new Redis(redisUrl, {
                 maxRetriesPerRequest: 3,
                 retryDelayOnFailover: 100,
