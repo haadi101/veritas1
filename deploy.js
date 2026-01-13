@@ -1849,6 +1849,12 @@ async function startBot(token, clientId, isMaster = false) {
             await fs.promises.writeFile(path.join(dir, "source.txt"), text);
 
             // --- [AUTO-SYNC PRESERVATION] Extract existing auto-sync documents ---
+            // CRITICAL: Ensure store is loaded from disk first, otherwise we lose data on "Cold Start"
+            if (!vectorStores.has(guildId)) {
+              console.log(`[UPLOAD] Cold Start: Loading existing KB to preserve auto-sync data...`);
+              await initKnowledgeBase(guildId);
+            }
+
             const existingStore = vectorStores.get(guildId);
             let autoSyncDocs = [];
             if (existingStore?.docstore?._docs) {
