@@ -1,35 +1,73 @@
 /**
- * shadow-monitor.js - Godlike 4-Lane Traffic Router
+ * shadow-monitor.js - Godlike 4-Lane Traffic Router v2
  * 
- * Implements passive-aggressive bot behavior:
- * - Ultra-Fast: @mentions = instant response
- * - Fast: High confidence + support channel = 3s delay
- * - Medium: High confidence + general = 20s Redis trap
- * - Slow: Medium confidence = 300s Redis trap
+ * Architecture:
+ * 1. Intent Check: Compare to UNIVERSAL_INTENTS (help-seeking patterns)
+ * 2. Topic Check: Compare to project's vectorStore (KB relevance)
+ * 3. Route to appropriate lane based on confidence
  * 
- * Requires: Redis with Keyspace Notifications enabled
+ * This prevents "Topic vs Intent Confusion" - bot only responds to
+ * help-seeking messages, not casual mentions of topics.
  */
 
 import Redis from 'ioredis';
 import { OpenAIEmbeddings } from '@langchain/openai';
 
-// --- Configuration ---
-const TRIGGER_INTENTS = [
-    "How do I buy?",
-    "Contract address?",
-    "When is airdrop?",
-    "Where can I stake?",
-    "What is the tokenomics?",
-    "Is it safe?",
-    "How to connect wallet?",
-    "Where's the roadmap?",
-    "What are the fees?",
-    "How to claim rewards?"
+// --- UNIVERSAL INTENTS (Help-Seeking Patterns) ---
+// These are INTENT patterns, not topics. They detect "I need help" signals.
+const UNIVERSAL_INTENTS = [
+    // Direct help requests
+    "I need help",
+    "Can someone help",
+    "Help please",
+    "Need assistance",
+
+    // Questions patterns (without specific topics)
+    "How do I",
+    "How can I",
+    "Where do I",
+    "Where can I",
+    "What is the",
+    "What are the",
+    "When is",
+    "When does",
+    "Why is",
+    "Why does",
+    "Is there a way to",
+    "Can I",
+    "Do I need to",
+
+    // Problem signals
+    "Not working",
+    "Doesn't work",
+    "Can't find",
+    "Unable to",
+    "Error",
+    "Failed",
+    "Stuck",
+    "Issue with",
+    "Problem with",
+
+    // Confusion signals
+    "I don't understand",
+    "Confused about",
+    "What does this mean",
+    "Is this correct",
+    "Am I doing this right",
+
+    // Request patterns
+    "Can you explain",
+    "Could you help",
+    "Please tell me",
+    "Looking for",
+    "Trying to find"
 ];
 
+// --- Configuration ---
 const THRESHOLDS = {
-    ULTRA_HIGH: 0.92,  // Fast/Medium lanes
-    HIGH: 0.82         // Slow lane minimum
+    INTENT: 0.82,      // Minimum intent similarity to proceed
+    TOPIC_HIGH: 0.85,  // High KB confidence (Fast/Medium lanes)
+    TOPIC_LOW: 0.70    // Minimum KB confidence (Slow lane)
 };
 
 const TTL = {
@@ -44,47 +82,56 @@ let redisSubscriber = null;
 let cachedIntentVectors = null;
 let embeddings = null;
 let shadowChannels = new Map(); // Map<guildId, Set<channelId>>
-let ragCallback = null; // Function to trigger RAG response
+let ragCallback = null;
+let botClient = null;
 
 /**
  * Initialize the Shadow Monitor
- * @param {Object} options
- * @param {string} options.redisUrl - Redis connection URL
- * @param {Function} options.onTriggerRAG - Callback to trigger RAG response
- * @param {Map} options.workspaces - Reference to workspaces config
  */
-export async function initShadowMonitor({ redisUrl, onTriggerRAG, workspaces }) {
+export async function initShadowMonitor({ redisUrl, onTriggerRAG, workspaces, vectorStores }) {
     if (!redisUrl) {
-        console.log('[SHADOW] No REDIS_URL - Shadow Monitor disabled');
-        return false;
+        console.log('[SHADOW] No REDIS_URL - Shadow Monitor disabled (will use setTimeout fallback)');
     }
 
     try {
-        // Connect to Redis
-        redis = new Redis(redisUrl, {
-            maxRetriesPerRequest: 3,
-            retryDelayOnFailover: 100
-        });
+        // Connect to Redis (optional)
+        if (redisUrl) {
+            redis = new Redis(redisUrl, {
+                maxRetriesPerRequest: 3,
+                retryDelayOnFailover: 100,
+                lazyConnect: true
+            });
 
-        // Subscriber for key expiry events
-        redisSubscriber = new Redis(redisUrl);
+            await redis.connect();
 
-        // Enable keyspace notifications and subscribe
-        await redis.config('SET', 'notify-keyspace-events', 'Ex');
-        await redisSubscriber.subscribe('__keyevent@0__:expired');
+            // Subscriber for key expiry events
+            redisSubscriber = new Redis(redisUrl);
+            await redisSubscriber.connect();
 
-        redisSubscriber.on('message', async (channel, key) => {
-            if (key.startsWith('shadow:')) {
-                await handleExpiredTrap(key);
+            // Enable keyspace notifications
+            try {
+                await redis.config('SET', 'notify-keyspace-events', 'Ex');
+            } catch (e) {
+                console.log('[SHADOW] Could not set keyspace notifications (might need Redis admin)');
             }
-        });
 
-        // Pre-embed trigger intents (CRITICAL for performance)
+            await redisSubscriber.subscribe('__keyevent@0__:expired');
+
+            redisSubscriber.on('message', async (channel, key) => {
+                if (key.startsWith('shadow:')) {
+                    await handleExpiredTrap(key);
+                }
+            });
+
+            console.log('[SHADOW] ✅ Redis connected');
+        }
+
+        // Pre-embed UNIVERSAL INTENTS (CRITICAL for performance)
         embeddings = new OpenAIEmbeddings({
             model: 'text-embedding-3-small'
         });
-        cachedIntentVectors = await embeddings.embedDocuments(TRIGGER_INTENTS);
-        console.log(`[SHADOW] ✅ Pre-embedded ${TRIGGER_INTENTS.length} trigger intents`);
+        cachedIntentVectors = await embeddings.embedDocuments(UNIVERSAL_INTENTS);
+        console.log(`[SHADOW] ✅ Pre-embedded ${UNIVERSAL_INTENTS.length} universal intents`);
 
         // Load shadow channels from workspaces
         for (const [guildId, config] of Object.entries(workspaces || {})) {
@@ -94,6 +141,9 @@ export async function initShadowMonitor({ redisUrl, onTriggerRAG, workspaces }) 
         }
 
         ragCallback = onTriggerRAG;
+
+        // Store reference to vectorStores for topic check
+        global._shadowVectorStores = vectorStores;
 
         console.log('[SHADOW] ✅ Shadow Monitor initialized');
         return true;
@@ -150,15 +200,15 @@ function cosineSimilarity(a, b) {
 }
 
 /**
- * Calculate similarity score against cached trigger intents
+ * Step B.2: Intent Check - Is this a help-seeking message?
  */
-async function calculateSimilarity(content) {
-    if (!cachedIntentVectors) return 0;
+async function checkIntent(content) {
+    if (!cachedIntentVectors || !embeddings) return 0;
 
     try {
         const queryVector = await embeddings.embedQuery(content);
 
-        // Find max similarity across all trigger intents
+        // Find max similarity across all universal intents
         let maxSim = 0;
         for (const intentVector of cachedIntentVectors) {
             const sim = cosineSimilarity(queryVector, intentVector);
@@ -167,13 +217,42 @@ async function calculateSimilarity(content) {
 
         return maxSim;
     } catch (err) {
-        console.error('[SHADOW] Similarity calculation failed:', err.message);
+        console.error('[SHADOW] Intent check failed:', err.message);
         return 0;
     }
 }
 
 /**
- * Store message data for later retrieval
+ * Step B.3: Topic Check - Can we answer this from KB?
+ */
+async function checkTopic(content, guildId) {
+    const vectorStores = global._shadowVectorStores;
+    if (!vectorStores) return 0;
+
+    const store = vectorStores.get(guildId);
+    if (!store) return 0;
+
+    try {
+        // Get similarity score from vectorStore
+        const results = await store.similaritySearchWithScore(content, 1);
+        if (results.length === 0) return 0;
+
+        const [doc, distance] = results[0];
+
+        // FAISS returns distance (lower = better), convert to similarity
+        // For cosine distance: similarity = 1 - distance
+        // For L2 distance: similarity ≈ 1 / (1 + distance)
+        const similarity = 1 / (1 + distance);
+
+        return similarity;
+    } catch (err) {
+        console.error('[SHADOW] Topic check failed:', err.message);
+        return 0;
+    }
+}
+
+/**
+ * Store pending messages for Janitor phase
  */
 const pendingMessages = new Map();
 
@@ -182,70 +261,112 @@ const pendingMessages = new Map();
  * Returns true if message was handled by Shadow Monitor
  */
 export async function handleShadowMessage(msg, client, triggerRAG) {
+    const guildId = msg.guild?.id;
+
+    // Store client reference for Janitor
+    botClient = client;
+
     // Skip if not a shadow channel
-    if (!isShadowChannel(msg.guild?.id, msg.channel.id)) {
+    if (!isShadowChannel(guildId, msg.channel.id)) {
         return false; // Let normal handler process it
     }
 
-    // 1. ULTRA-FAST: @mention bypasses ALL filters
+    // =========================================
+    // STEP A: THE PARANOID DUMB FILTER
+    // =========================================
+
+    // A.1: Ignore bots
+    if (msg.author.bot) return true;
+
+    // A.2: Ignore ultra-short messages (gm, lol, ok)
+    if (msg.content.length < 4) {
+        console.log(`[SHADOW] Dumb Filter: Too short (${msg.content.length} chars)`);
+        return true;
+    }
+
+    // =========================================
+    // STEP B: THE ROUTER (Intent vs Topic)
+    // =========================================
+
+    // B.1: ULTRA-FAST LANE - Direct @mention
     const isDirectMention = msg.mentions.has(client.user.id);
     if (isDirectMention) {
-        console.log(`[SHADOW] Ultra-Fast: @mention detected`);
+        console.log(`[SHADOW] Ultra-Fast Lane: @mention detected`);
         await triggerRAG(msg);
         return true;
     }
 
-    // 2. DUMB FILTER (after mention check)
-    if (msg.author.bot) return true;
-    if (msg.content.length < 10 && !msg.content.includes('?')) {
-        return true; // Handled (ignored)
+    // B.2: INTENT CHECK - Is this help-seeking?
+    const intentScore = await checkIntent(msg.content);
+    console.log(`[SHADOW] Intent Score: ${(intentScore * 100).toFixed(1)}%`);
+
+    if (intentScore < THRESHOLDS.INTENT) {
+        console.log(`[SHADOW] Below intent threshold (${THRESHOLDS.INTENT}) - ignoring`);
+        return true; // Not help-seeking, ignore
     }
 
-    // 3. VECTOR ROUTER
-    const confidenceScore = await calculateSimilarity(msg.content);
-    console.log(`[SHADOW] Confidence: ${(confidenceScore * 100).toFixed(1)}%`);
+    // B.3: TOPIC CHECK - Can we answer from KB?
+    const topicScore = await checkTopic(msg.content, guildId);
+    console.log(`[SHADOW] Topic Score: ${(topicScore * 100).toFixed(1)}%`);
 
-    const isSupportChannel = ['help', 'support', 'ticket', 'ask'].some(
+    if (topicScore < THRESHOLDS.TOPIC_LOW) {
+        console.log(`[SHADOW] Below topic threshold (${THRESHOLDS.TOPIC_LOW}) - ignoring`);
+        return true; // Can't help with this, ignore
+    }
+
+    // =========================================
+    // STEP C: THE 4-LANE TRAFFIC SYSTEM
+    // =========================================
+
+    const isSupportChannel = ['help', 'support', 'ticket', 'ask', 'questions'].some(
         c => msg.channel.name.toLowerCase().includes(c)
     );
 
     // Store message data for later
     const msgData = {
-        guildId: msg.guild.id,
+        guildId: guildId,
         channelId: msg.channel.id,
         messageId: msg.id,
         authorId: msg.author.id,
         content: msg.content
     };
 
-    // LANE A: FAST (High Confidence + Support)
-    if (confidenceScore > THRESHOLDS.ULTRA_HIGH && isSupportChannel) {
-        console.log(`[SHADOW] Fast Lane: 3s delay`);
+    // LANE 2: FAST (High Topic Score + Support Channel)
+    if (topicScore > THRESHOLDS.TOPIC_HIGH && isSupportChannel) {
+        console.log(`[SHADOW] Fast Lane: 3s delay (support channel)`);
         setTimeout(() => triggerRAG(msg), TTL.FAST * 1000);
         return true;
     }
 
-    // LANE B: MEDIUM (High Confidence + General)
-    if (confidenceScore > THRESHOLDS.ULTRA_HIGH && !isSupportChannel) {
-        console.log(`[SHADOW] Medium Lane: 20s Redis trap`);
-        const key = `shadow:${msg.guild.id}:${msg.channel.id}:${msg.id}`;
-        pendingMessages.set(key, msgData);
-        await redis?.set(key, JSON.stringify(msgData), 'EX', TTL.MEDIUM);
+    // LANE 3: MEDIUM (High Topic Score + General Channel)
+    if (topicScore > THRESHOLDS.TOPIC_HIGH && !isSupportChannel) {
+        console.log(`[SHADOW] Medium Lane: 20s delay (general channel)`);
+        await trapMessage(msgData, TTL.MEDIUM, triggerRAG, msg);
         return true;
     }
 
-    // LANE C: SLOW (Medium Confidence)
-    if (confidenceScore > THRESHOLDS.HIGH) {
-        console.log(`[SHADOW] Slow Lane: 300s Redis trap`);
-        const key = `shadow:${msg.guild.id}:${msg.channel.id}:${msg.id}`;
-        pendingMessages.set(key, msgData);
-        await redis?.set(key, JSON.stringify(msgData), 'EX', TTL.SLOW);
-        return true;
-    }
+    // LANE 4: SLOW (Lower Topic Score = Shadow Mode)
+    console.log(`[SHADOW] Slow Lane: 300s delay (shadow mode)`);
+    await trapMessage(msgData, TTL.SLOW, triggerRAG, msg);
+    return true;
+}
 
-    // LANE D: TRASH (Low Confidence)
-    console.log(`[SHADOW] Trash Lane: Ignoring noise`);
-    return true; // Handled (ignored)
+/**
+ * Trap a message in Redis (or setTimeout fallback)
+ */
+async function trapMessage(msgData, ttl, triggerRAG, originalMsg) {
+    const key = `shadow:${msgData.guildId}:${msgData.channelId}:${msgData.messageId}`;
+    pendingMessages.set(key, { msgData, triggerRAG, originalMsg });
+
+    if (redis) {
+        // Use Redis for distributed timer
+        await redis.set(key, JSON.stringify(msgData), 'EX', ttl);
+    } else {
+        // Fallback to setTimeout (single instance only)
+        setTimeout(async () => {
+            await handleExpiredTrap(key);
+        }, ttl * 1000);
+    }
 }
 
 /**
@@ -255,51 +376,56 @@ async function handleExpiredTrap(key) {
     console.log(`[SHADOW] Janitor: Key expired - ${key}`);
 
     try {
-        // Parse key: shadow:guildId:channelId:messageId
-        const parts = key.split(':');
-        if (parts.length !== 4) return;
-
-        const [, guildId, channelId, messageId] = parts;
-
-        // Get stored message data
-        const msgData = pendingMessages.get(key);
+        // Get stored data
+        const pending = pendingMessages.get(key);
         pendingMessages.delete(key);
 
-        if (!msgData || !ragCallback) {
-            console.log('[SHADOW] No message data or callback');
+        if (!pending) {
+            console.log('[SHADOW] Janitor: No pending data found');
             return;
         }
 
-        // SAFETY CHECK: Fetch recent messages
-        // If chat is active (last message within 10s), abort
-        const { client } = ragCallback;
-        if (!client) return;
+        const { msgData, triggerRAG, originalMsg } = pending;
 
-        const channel = await client.channels.fetch(channelId).catch(() => null);
-        if (!channel) return;
+        // SAFETY CHECK: Fetch last message
+        const channel = botClient?.channels?.cache.get(msgData.channelId) ||
+            await botClient?.channels?.fetch(msgData.channelId).catch(() => null);
 
-        const recentMessages = await channel.messages.fetch({ limit: 3 });
+        if (!channel) {
+            console.log('[SHADOW] Janitor: Channel not found');
+            return;
+        }
+
+        const recentMessages = await channel.messages.fetch({ limit: 1 });
         const lastMsg = recentMessages.first();
 
-        // Check if chat is still active
+        // If chat is active (message within last 10s), abort
         if (lastMsg && Date.now() - lastMsg.createdTimestamp < 10000) {
-            console.log('[SHADOW] Chat active - aborting response');
+            console.log('[SHADOW] Janitor: Chat active - aborting');
             return;
         }
 
-        // Check if user said "nevermind" or similar
-        const resolved = recentMessages.some(m =>
+        // Check if user said "nevermind" etc
+        const userMessages = await channel.messages.fetch({ limit: 5 });
+        const resolved = userMessages.some(m =>
             m.author.id === msgData.authorId &&
-            /nevermind|nvm|fixed|solved|got it|figured/i.test(m.content)
+            m.createdTimestamp > originalMsg?.createdTimestamp &&
+            /nevermind|nvm|fixed|solved|got it|figured|thanks|thank you/i.test(m.content)
         );
+
         if (resolved) {
-            console.log('[SHADOW] User resolved issue - aborting response');
+            console.log('[SHADOW] Janitor: User resolved - aborting');
             return;
         }
 
         // Trigger RAG response
-        console.log('[SHADOW] Triggering delayed RAG response');
-        await ragCallback.trigger(msgData);
+        console.log('[SHADOW] Janitor: Triggering delayed RAG response');
+
+        if (triggerRAG && originalMsg) {
+            await triggerRAG(originalMsg);
+        } else if (ragCallback?.trigger) {
+            await ragCallback.trigger(msgData);
+        }
 
     } catch (err) {
         console.error('[SHADOW] Janitor error:', err.message);

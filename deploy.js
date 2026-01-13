@@ -723,6 +723,7 @@ async function startBot(token, clientId, isMaster = false) {
     await initShadowMonitor({
       redisUrl: process.env.REDIS_URL,
       workspaces,
+      vectorStores, // Pass vectorStores for Topic Check
       onTriggerRAG: {
         client: bot,
         trigger: async (msgData) => {
