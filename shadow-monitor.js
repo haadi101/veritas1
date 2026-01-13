@@ -69,7 +69,26 @@ const UNIVERSAL_INTENTS = [
     "Could you help",
     "Please tell me",
     "Looking for",
-    "Trying to find"
+    "Trying to find",
+
+    // --- CAVEMAN TIER (Short slang, no context) ---
+    // These catch ultra-short help requests that lack grammar
+    "wen",
+    "contract?",
+    "link?",
+    "cant buy",
+    "can't buy",
+    "plz fix",
+    "pls help",
+    "is this safe",
+    "is it safe",
+    "how buy",
+    "where buy",
+    "wen airdrop",
+    "wen launch",
+    "need help",
+    "doesnt work",
+    "not work"
 ];
 
 // --- Configuration ---
