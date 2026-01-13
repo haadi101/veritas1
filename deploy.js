@@ -2403,7 +2403,7 @@ async function startBot(token, clientId, isMaster = false) {
             }
 
             const channelList = channels.map(id => `• <#${id}>`).join("\n");
-            await interaction.reply({ content: `👁️ **Shadow Monitor Channels (${channels.length}):**\n${channelList}`, flags: MessageFlags.Ephemeral });
+            await interaction.reply({ content: `👁️ **Shadow Monitor Channels (Guild: ${guildId}):**\n${channelList}`, flags: MessageFlags.Ephemeral });
           }
         }
 
