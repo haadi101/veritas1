@@ -2370,6 +2370,7 @@ async function startBot(token, clientId, isMaster = false) {
             workspaces[guildId].shadowChannels.push(channel.id);
             addShadowChannel(guildId, channel.id);
             await fs.promises.writeFile(WORKSPACES_FILE, JSON.stringify(workspaces, null, 2));
+            await saveClient(guildId, workspaces[guildId]); // Persist to DB
 
             await interaction.reply({
               content: `👁️ **Shadow Monitor Activated** for <#${channel.id}>\n\n` +
@@ -2392,6 +2393,7 @@ async function startBot(token, clientId, isMaster = false) {
             workspaces[guildId].shadowChannels.splice(index, 1);
             removeShadowChannel(guildId, channel.id);
             await fs.promises.writeFile(WORKSPACES_FILE, JSON.stringify(workspaces, null, 2));
+            await saveClient(guildId, workspaces[guildId]); // Persist to DB
 
             await interaction.reply({ content: `✅ Removed <#${channel.id}> from shadow monitoring.`, flags: MessageFlags.Ephemeral });
           }
