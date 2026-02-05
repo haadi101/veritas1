@@ -102,7 +102,13 @@ const UNIVERSAL_INTENTS = [
     "is restricted",
     "is available",
     "can i use",
-    "supported countries"
+    "supported countries",
+
+    // Sentence Anchors (Better match for long queries)
+    "is the service restricted in my country",
+    "list of restricted countries",
+    "where can i use this service",
+    "is this available in my region"
 ];
 
 // --- Configuration ---
