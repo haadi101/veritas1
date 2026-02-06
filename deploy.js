@@ -244,18 +244,18 @@ function applyRules(content, cfg) {
   return null;
 }
 
-const usage = readJSON(USAGE_FILE, {});
+// --- Usage Tracking (Now uses PostgreSQL via db-postgres.js) ---
+// These are wrappers that call the persistent PostgreSQL functions
 function currentMonth() { const d = new Date(); return `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}`; }
-function bumpUsage(guildId) {
-  const m = currentMonth();
-  usage[guildId] = usage[guildId] || { month: m, count: 0 };
-  if (usage[guildId].month !== m) usage[guildId] = { month: m, count: 0 };
-  usage[guildId].count++;
-  writeJSON(USAGE_FILE, usage);
+
+// Async wrapper for bumpUsage - call without await for fire-and-forget
+async function bumpUsage(guildId) {
+  await db.bumpUsage(guildId);
 }
-function getUsage(guildId) {
-  const u = usage[guildId];
-  return (!u || u.month !== currentMonth()) ? 0 : u.count;
+
+// Async wrapper for getUsage - must be awaited
+async function getUsage(guildId) {
+  return await db.getUsage(guildId);
 }
 
 function isTicketChannel(channel) {
@@ -402,7 +402,7 @@ function buildEscalatedPageEmbed(tickets, currentPage = 0) {
 }
 
 // --- Clients List Paginated Embed Builder ---
-function buildClientsPageEmbed(workspaceEntries, clients, getUsage, projectConfig, currentPage = 0) {
+async function buildClientsPageEmbed(workspaceEntries, clients, getUsage, projectConfig, currentPage = 0) {
   const PAGE_SIZE = 5;
   const totalPages = Math.max(1, Math.ceil(workspaceEntries.length / PAGE_SIZE));
   const page = Math.min(currentPage, totalPages - 1);
@@ -412,7 +412,7 @@ function buildClientsPageEmbed(workspaceEntries, clients, getUsage, projectConfi
   let description = "";
 
   for (const [gid, ws] of pageClients) {
-    const usage = getUsage(gid);
+    const usage = await getUsage(gid);
     const limit = ws.monthlyLimit ?? projectConfig.limits.monthly;
     const percentage = Math.round((usage / limit) * 100);
 
@@ -788,7 +788,7 @@ async function startBot(token, clientId, isMaster = false) {
         }
       }
 
-      const used = getUsage(guild.id);
+      const used = await getUsage(guild.id);
       if (used >= cfg.monthlyLimit) {
         if (isTicketChannel(msg.channel) || msg.channel.id === cfg.supportChannelId) {
           await queuedSend(() => msg.channel.send("[X] **Monthly Limit Reached.** Please contact the administrator."));
@@ -1345,7 +1345,7 @@ async function startBot(token, clientId, isMaster = false) {
             page = parseInt(interaction.customId.replace("clients_page_", ""));
           }
 
-          const { embed, components } = buildClientsPageEmbed(entries, clients, getUsage, projectConfig, page);
+          const { embed, components } = await buildClientsPageEmbed(entries, clients, getUsage, projectConfig, page);
           await interaction.editReply({ embeds: [embed], components });
         }
       }
@@ -1473,7 +1473,7 @@ async function startBot(token, clientId, isMaster = false) {
               return interaction.editReply({ content: "_No client bots configured._" });
             }
 
-            const { embed, components } = buildClientsPageEmbed(entries, clients, getUsage, projectConfig, 0);
+            const { embed, components } = await buildClientsPageEmbed(entries, clients, getUsage, projectConfig, 0);
             await interaction.editReply({ embeds: [embed], components });
           }
 
@@ -1636,7 +1636,7 @@ async function startBot(token, clientId, isMaster = false) {
             }
 
             const ws = workspaces[guildId];
-            const used = getUsage(guildId);
+            const used = await getUsage(guildId);
             const limit = ws.monthlyLimit ?? projectConfig.limits.monthly;
             const percentage = Math.round((used / limit) * 100);
             const status = ws.suspended ? "🔴 SUSPENDED" : "🟢 Active";
@@ -2358,7 +2358,7 @@ async function startBot(token, clientId, isMaster = false) {
         }
 
         if (commandName === "check-usage") {
-          const used = getUsage(interaction.guildId);
+          const used = await getUsage(interaction.guildId);
           await interaction.reply({ content: `This workspace has used ${used} requests this month. Limit: ${cfg.monthlyLimit}`, flags: MessageFlags.Ephemeral });
         }
 

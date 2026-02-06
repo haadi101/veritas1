@@ -155,6 +155,16 @@ export async function initDB() {
             );
         `);
 
+        // Usage tracking table - persists across deployments (fixes ephemeral filesystem issue)
+        await query(`
+            CREATE TABLE IF NOT EXISTS usage (
+                guild_id TEXT NOT NULL,
+                month TEXT NOT NULL,
+                count INTEGER DEFAULT 0,
+                PRIMARY KEY (guild_id, month)
+            );
+        `);
+
         // Create indexes for performance
         await query(`CREATE INDEX IF NOT EXISTS idx_tickets_guild ON tickets(guild_id);`);
         await query(`CREATE INDEX IF NOT EXISTS idx_tickets_closed ON tickets(closed_at);`);
@@ -895,6 +905,54 @@ export async function deleteKnowledgeSource(guildId) {
         console.log(`[DB] Deleted knowledge source for Guild ${guildId}`);
     }
     return result.rowCount > 0;
+}
+
+// ============================================================================
+// USAGE TRACKING (Persistent across deployments)
+// ============================================================================
+
+/**
+ * Get current month string for usage tracking
+ */
+function currentMonth() {
+    const d = new Date();
+    return `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}`;
+}
+
+/**
+ * Increment usage count for a guild this month
+ */
+export async function bumpUsage(guildId) {
+    const month = currentMonth();
+    await query(`
+        INSERT INTO usage (guild_id, month, count)
+        VALUES ($1, $2, 1)
+        ON CONFLICT (guild_id, month)
+        DO UPDATE SET count = usage.count + 1
+    `, [guildId, month]);
+}
+
+/**
+ * Get usage count for a guild this month
+ */
+export async function getUsage(guildId) {
+    const month = currentMonth();
+    const result = await query(
+        `SELECT count FROM usage WHERE guild_id = $1 AND month = $2`,
+        [guildId, month]
+    );
+    return result.rows[0]?.count || 0;
+}
+
+/**
+ * Reset usage count for a guild
+ */
+export async function resetUsage(guildId) {
+    const month = currentMonth();
+    await query(
+        `DELETE FROM usage WHERE guild_id = $1 AND month = $2`,
+        [guildId, month]
+    );
 }
 
 // ============================================================================
