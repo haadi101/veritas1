@@ -1101,6 +1101,68 @@ async function startBot(token, clientId, isMaster = false) {
         if (interaction.customId === "close_ticket_cancel") {
           await interaction.update({ content: "Cancelled", components: [] });
         }
+        // --- Lock Ticket Button (Admin/Mod Only) ---
+        if (interaction.customId === "lock_ticket_btn") {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "🔒 **Admin/Mod Only** - Only staff can lock tickets.", flags: MessageFlags.Ephemeral });
+          }
+
+          await interaction.deferUpdate();
+          await db.lockTicket(interaction.channel.id);
+
+          // Notify in channel
+          await queuedSend(() => interaction.channel.send(`🔒 **Ticket Locked** by <@${interaction.user.id}>\n**${interaction.client.user.username}** will stop responding until unlocked.`));
+
+          // Update buttons to show locked state
+          const lockedRow = new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId("unlock_ticket_btn").setLabel("Unlock Ticket").setStyle(ButtonStyle.Success).setEmoji("🔓"),
+            new ButtonBuilder().setCustomId("request_human").setLabel("Human Requested").setStyle(ButtonStyle.Secondary).setDisabled(true),
+            new ButtonBuilder().setCustomId("close_ticket_prompt").setLabel("Close").setStyle(ButtonStyle.Danger)
+          );
+
+          // Edit the original welcome message to update buttons
+          const messages = await interaction.channel.messages.fetch({ limit: 10 });
+          const welcomeMsg = messages.find(m => m.author.id === interaction.client.user.id && m.components.length > 0);
+          if (welcomeMsg) {
+            await welcomeMsg.edit({ components: [lockedRow] });
+          }
+        }
+
+        // --- Unlock Ticket Button (Admin/Mod Only) ---
+        if (interaction.customId === "unlock_ticket_btn") {
+          const member = interaction.member;
+          const isAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator);
+          const isMod = cfg.modRoleId && member.roles.cache.has(cfg.modRoleId);
+
+          if (!isAdmin && !isMod) {
+            return interaction.reply({ content: "🔓 **Admin/Mod Only** - Only staff can unlock tickets.", flags: MessageFlags.Ephemeral });
+          }
+
+          await interaction.deferUpdate();
+          await db.unlockTicket(interaction.channel.id);
+
+          // Notify in channel
+          await queuedSend(() => interaction.channel.send(`🔓 **Ticket Unlocked** by <@${interaction.user.id}>\n**${interaction.client.user.username}** will resume responding.`));
+
+          // Update buttons back to normal state
+          const unlockedRow = new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId("lock_ticket_btn").setLabel("Lock Ticket").setStyle(ButtonStyle.Secondary).setEmoji("🔒"),
+            new ButtonBuilder().setCustomId("request_human").setLabel("Request Human").setStyle(ButtonStyle.Primary).setEmoji("👤"),
+            new ButtonBuilder().setCustomId("close_ticket_prompt").setLabel("Close").setStyle(ButtonStyle.Danger)
+          );
+
+          // Edit the original welcome message to update buttons
+          const messages = await interaction.channel.messages.fetch({ limit: 10 });
+          const welcomeMsg = messages.find(m => m.author.id === interaction.client.user.id && m.components.length > 0);
+          if (welcomeMsg) {
+            await welcomeMsg.edit({ components: [unlockedRow] });
+          }
+        }
+
         if (interaction.customId === "request_human") {
           await interaction.deferUpdate();
 
@@ -1117,6 +1179,7 @@ async function startBot(token, clientId, isMaster = false) {
 
           // Update button to show ticket is locked
           const row = new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId("unlock_ticket_btn").setLabel("Unlock Ticket").setStyle(ButtonStyle.Success).setEmoji("🔓"),
             new ButtonBuilder().setCustomId("request_human").setLabel("Human Requested").setStyle(ButtonStyle.Secondary).setDisabled(true),
             new ButtonBuilder().setCustomId("close_ticket_prompt").setLabel("Close").setStyle(ButtonStyle.Danger)
           );
@@ -1351,6 +1414,7 @@ async function startBot(token, clientId, isMaster = false) {
         }
 
         const row = new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId("lock_ticket_btn").setLabel("Lock Ticket").setStyle(ButtonStyle.Secondary).setEmoji("🔒"),
           new ButtonBuilder().setCustomId("request_human").setLabel("Request Human").setStyle(ButtonStyle.Primary).setEmoji("👤"),
           new ButtonBuilder().setCustomId("close_ticket_prompt").setLabel("Close").setStyle(ButtonStyle.Danger)
         );
