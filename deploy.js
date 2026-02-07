@@ -848,6 +848,41 @@ async function startBot(token, clientId, isMaster = false) {
         const isMod = cfg.modRoleId && member?.roles.cache.has(cfg.modRoleId);
         const role = (isAdmin || isMod) ? "moderator" : "user";
 
+        // 🛡️ MENTION PROTECTION: Prevent users from inviting others to the ticket via @mentions
+        // Discord auto-adds mentioned users to private threads - we need to undo this
+        if (role === "user" && msg.mentions.users.size > 0) {
+          // Filter out self-mentions and bot mentions
+          const outsideMentions = msg.mentions.users.filter(u =>
+            u.id !== msg.author.id && !u.bot
+          );
+
+          if (outsideMentions.size > 0) {
+            // Remove each mentioned user from the thread
+            for (const [userId, user] of outsideMentions) {
+              try {
+                await msg.channel.members.remove(userId);
+                console.log(`[SHIELD] Removed ${user.tag} from ticket ${msg.channel.name} (mention protection)`);
+              } catch (err) {
+                console.error(`[SHIELD] Failed to remove ${user.tag} from ticket:`, err.message);
+              }
+            }
+
+            // Delete the original message that contained the mention
+            try {
+              await msg.delete();
+            } catch (err) {
+              console.error(`[SHIELD] Failed to delete mention message:`, err.message);
+            }
+
+            // Warn the user
+            await queuedSend(() => msg.channel.send({
+              content: `**[PRIVACY NOTICE]** <@${msg.author.id}>, you cannot invite others to this ticket by @mentioning them. Your message was removed. Please describe your issue without tagging other users.`
+            }));
+
+            return; // Don't process this message further
+          }
+        }
+
         // Always log messages, even if locked (for transcript completeness)
         await db.addMessage(msg.channel.id, role, text, msg.author.id, msg.author.tag);
 
