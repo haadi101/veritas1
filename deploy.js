@@ -850,15 +850,34 @@ async function startBot(token, clientId, isMaster = false) {
 
         // 🛡️ MENTION PROTECTION: Prevent users from inviting others to the ticket via @mentions
         // Discord auto-adds mentioned users to private threads - we need to undo this
+        // EXCEPTION: Users CAN tag mods/admins for help
         if (role === "user" && msg.mentions.users.size > 0) {
-          // Filter out self-mentions and bot mentions
-          const outsideMentions = msg.mentions.users.filter(u =>
-            u.id !== msg.author.id && !u.bot
-          );
+          // Filter out: self-mentions, bot mentions, and mod/admin mentions (allowed)
+          const unauthorizedMentions = [];
 
-          if (outsideMentions.size > 0) {
-            // Remove each mentioned user from the thread
-            for (const [userId, user] of outsideMentions) {
+          for (const [userId, user] of msg.mentions.users) {
+            // Skip self-mentions and bots
+            if (userId === msg.author.id || user.bot) continue;
+
+            // Check if mentioned user is a mod or admin
+            try {
+              const mentionedMember = await msg.guild.members.fetch(userId);
+              const isMentionedAdmin = mentionedMember?.permissions.has(PermissionsBitField.Flags.Administrator);
+              const isMentionedMod = cfg.modRoleId && mentionedMember?.roles.cache.has(cfg.modRoleId);
+
+              // If NOT a mod/admin, add to unauthorized list
+              if (!isMentionedAdmin && !isMentionedMod) {
+                unauthorizedMentions.push({ userId, user });
+              }
+            } catch (err) {
+              // If we can't fetch the member, assume unauthorized
+              unauthorizedMentions.push({ userId, user });
+            }
+          }
+
+          if (unauthorizedMentions.length > 0) {
+            // Remove each unauthorized mentioned user from the thread
+            for (const { userId, user } of unauthorizedMentions) {
               try {
                 await msg.channel.members.remove(userId);
                 console.log(`[SHIELD] Removed ${user.tag} from ticket ${msg.channel.name} (mention protection)`);
@@ -876,7 +895,7 @@ async function startBot(token, clientId, isMaster = false) {
 
             // Warn the user
             await queuedSend(() => msg.channel.send({
-              content: `**[PRIVACY NOTICE]** <@${msg.author.id}>, you cannot invite others to this ticket by @mentioning them. Your message was removed. Please describe your issue without tagging other users.`
+              content: `**[PRIVACY NOTICE]** <@${msg.author.id}>, you cannot invite other users to this ticket. Tagging mods/admins is allowed. Your message was removed.`
             }));
 
             return; // Don't process this message further
