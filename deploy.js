@@ -267,7 +267,7 @@ function isTicketChannel(channel) {
 // --- Pagination Helper for Open Tickets ---
 const TICKETS_PER_PAGE = 10;
 
-function buildTicketPageEmbed(tickets, page) {
+function buildTicketPageEmbed(tickets, page, sortOrder = "oldest") {
   const totalPages = Math.ceil(tickets.length / TICKETS_PER_PAGE);
   const currentPage = Math.max(0, Math.min(page, totalPages - 1));
   const start = currentPage * TICKETS_PER_PAGE;
@@ -312,7 +312,7 @@ function buildTicketPageEmbed(tickets, page) {
     .addFields(
       { name: "[STATS] Summary", value: `**${tickets.length}** total • **${activeCount}** AI active • **${escalatedCount}** escalated`, inline: false }
     )
-    .setFooter({ text: `Page ${currentPage + 1} of ${totalPages} • Showing ${start + 1}-${Math.min(end, tickets.length)} of ${tickets.length} tickets` })
+    .setFooter({ text: `Page ${currentPage + 1} of ${totalPages} • Sorted: ${sortOrder === "newest" ? "Newest First" : "Oldest First"} • ${start + 1}-${Math.min(end, tickets.length)} of ${tickets.length}` })
     .setTimestamp();
 
   // Build navigation buttons
@@ -619,7 +619,12 @@ const commands = [
   new SlashCommandBuilder().setName("clear-commands").setDescription("Clear duplicate slash commands (Owner Only)")
     .addStringOption(o => o.setName("server_id").setDescription("Target Server ID to clear commands").setRequired(false))
     .addBooleanOption(o => o.setName("global").setDescription("Clear global commands too").setRequired(false)),
-  new SlashCommandBuilder().setName("open-tickets").setDescription("View all open tickets (Mod/Admin)"),
+  new SlashCommandBuilder().setName("open-tickets").setDescription("View all open tickets (Mod/Admin)")
+    .addStringOption(o => o.setName("sort").setDescription("Sort tickets by age").setRequired(false)
+      .addChoices(
+        { name: "Newest First", value: "newest" },
+        { name: "Oldest First", value: "oldest" }
+      )),
   new SlashCommandBuilder().setName("escalated").setDescription("View escalated tickets needing human help (Mod/Admin)"),
   new SlashCommandBuilder().setName("search-transcripts").setDescription("Search through past ticket conversations (Mod/Admin)")
     .addStringOption(o => o.setName("query").setDescription("Search term to find in conversations").setRequired(true))
@@ -1259,24 +1264,35 @@ async function startBot(token, clientId, isMaster = false) {
           await interaction.deferUpdate();
 
           // Re-fetch tickets for fresh data
-          const tickets = await db.getOpenTickets(interaction.guildId);
+          let tickets = await db.getOpenTickets(interaction.guildId);
 
           if (tickets.length === 0) {
             return interaction.editReply({ content: "✅ **No open tickets!** All caught up.", embeds: [], components: [] });
+          }
+
+          // Extract sort order from current embed footer
+          const footer = interaction.message.embeds[0]?.footer?.text || "";
+          const sortMatch = footer.match(/Sorted: (Newest First|Oldest First)/);
+          const sortOrder = sortMatch && sortMatch[1] === "Newest First" ? "newest" : "oldest";
+
+          // Re-apply sorting
+          if (sortOrder === "newest") {
+            tickets.sort((a, b) => a.ageMs - b.ageMs);
+          } else {
+            tickets.sort((a, b) => b.ageMs - a.ageMs);
           }
 
           // Parse page from customId
           let page = 0;
           if (interaction.customId === "tickets_page_refresh") {
             // Get current page from footer
-            const footer = interaction.message.embeds[0]?.footer?.text || "";
-            const match = footer.match(/Page (\d+)/);
-            page = match ? parseInt(match[1]) - 1 : 0;
+            const pageMatch = footer.match(/Page (\d+)/);
+            page = pageMatch ? parseInt(pageMatch[1]) - 1 : 0;
           } else {
             page = parseInt(interaction.customId.replace("tickets_page_", ""));
           }
 
-          const { embed, components } = buildTicketPageEmbed(tickets, page);
+          const { embed, components } = buildTicketPageEmbed(tickets, page, sortOrder);
           await interaction.editReply({ embeds: [embed], components });
         }
 
@@ -2215,14 +2231,22 @@ async function startBot(token, clientId, isMaster = false) {
 
           await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-          const tickets = await db.getOpenTickets(interaction.guildId);
+          const sortOrder = interaction.options.getString("sort") || "oldest"; // Default: oldest first (priority)
+          let tickets = await db.getOpenTickets(interaction.guildId);
 
           if (tickets.length === 0) {
             return interaction.editReply({ content: "✅ **No open tickets!** All caught up." });
           }
 
+          // Sort tickets by age
+          if (sortOrder === "newest") {
+            tickets.sort((a, b) => a.ageMs - b.ageMs); // Ascending ageMs = newest first
+          } else {
+            tickets.sort((a, b) => b.ageMs - a.ageMs); // Descending ageMs = oldest first
+          }
+
           // Build paginated response
-          const { embed, components } = buildTicketPageEmbed(tickets, 0);
+          const { embed, components } = buildTicketPageEmbed(tickets, 0, sortOrder);
           await interaction.editReply({ embeds: [embed], components });
         }
 
