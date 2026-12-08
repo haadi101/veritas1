@@ -1,0 +1,10 @@
+--- TEST 1: Holding Costs (Retrieval Check) ---
+
+ANSWER 1:
+The fee for holding Oil (CL/USD) overnight is a variable rollover fee, which is dynamic and reflects underlying market conditions and a broker premium.
+
+
+--- TEST 2: Logic Check (Math) ---
+
+ANSWER 2:
+Yes, you can trade Oil (CL/USD) with 50x leverage.
